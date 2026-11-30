@@ -3,7 +3,7 @@
         'name' => 'fapi-cz/fapi-member',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => 'bae5125a3794916bfa92e0f40a7ae93ae74e1d8a',
+        'reference' => '6731495845a7a8a282adaf64d2b8b72fc141eb4e',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'fapi-cz/fapi-member' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => 'bae5125a3794916bfa92e0f40a7ae93ae74e1d8a',
+            'reference' => '6731495845a7a8a282adaf64d2b8b72fc141eb4e',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

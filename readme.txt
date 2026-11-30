@@ -5,7 +5,7 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 
 Plugin FAPI pro jednoduchou správu členských sekcí na webu.
 
@@ -30,6 +30,9 @@ V postranním panelu bloku vyberte prodejní formulář. Jeho název se zobrazí
 Ohodnotit tento plugin můžete na stránkách [WordPress](https://wordpress.org/plugins/fapi-member/#reviews).
 
 == Changelog ==
+
+= 2.3.4 =
+* Updated for the latest version
 
 = 2.3.3 =
 * Added remember me checkbox on login page
