@@ -2,7 +2,7 @@
 Contributors: Jiří Slischka, Monika Tomešková, Marek Klein
 Tags: membership, fapi, member
 Requires at least: 5.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
 Stable tag: 2.3.3
@@ -18,6 +18,11 @@ Seznam nekompatibilních pluginů:
 == Frequently Asked Questions ==
 Jak napojit FAPI a plugin na členskou sekci FAPI Member se dozvíte v nápovědě FAPI: [FAPI Member](https://napoveda.fapi.cz/category/129-fapi-member)
 Máte problém s nastavením FAPI Memberu. Obrátit se můžete na naší podporu. Kontakt naleznete na naších stránkách: [FAPI](https://fapi.cz/kontakty/)
+
+= Jak v bloku FAPI form vyberu prodejní formulář? =
+Na nové instalaci nejprve propojte účet FAPI v nastavení pluginu. Bez propojení se v bloku nenačte seznam účtů.
+
+V postranním panelu bloku vyberte prodejní formulář. Jeho název se zobrazí v náhledu přímo v editoru.
 
 == Screenshots ==
 
