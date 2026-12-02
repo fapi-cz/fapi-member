@@ -7,9 +7,19 @@ import MemberSectionClient from 'Clients/MemberSectionClient';
 import MembershipClient from 'Clients/MembershipClient';
 import PageClient from 'Clients/PageClient';
 
+const membershipResults = {
+    created: 'Přeneseno',
+    existing: 'Shodné členství už existuje',
+    expired: 'Vypršelé členství přeskočeno',
+    invalid_dates: 'Začátek nebo konec členství vyžaduje kontrolu',
+    source_missing: 'Zdrojové členství se nepodařilo dohledat',
+    conflict: 'Cílové členství má odlišná data a zůstalo zachováno',
+};
+
 function SimpleShopToFAPIMember() {
     const [loading, setLoading] = useState(true);
     const [sections, setSections] = useState(null);
+    const [selectedSections, setSelectedSections] = useState({});
     const [ssSections, setSsSections] = useState(null);
     const [pagesGroups, setPagesGroups] = useState(null);
     const [history, setHistory] = useState([]);
@@ -21,10 +31,17 @@ function SimpleShopToFAPIMember() {
 
     useEffect(() => {
         const fetchInitialData = async () => {
-            setSsSections(window.ssSections);
+            const sourceSections = window.ssSections;
+            setSsSections(sourceSections);
             setPagesGroups(window.ssPagesGroups);
 
             const updatedSections = await memberSectionClient.getAll();
+            setSelectedSections(Object.fromEntries(sourceSections.map((sourceSection) => {
+                const matches = updatedSections.filter((section) =>
+                    section.name.localeCompare(sourceSection.name, undefined, {sensitivity: 'base'}) === 0
+                );
+                return [sourceSection.id, matches.length === 1 ? String(matches[0].id) : ''];
+            })));
             setSections(updatedSections);
             setLoading(false);
         };
@@ -38,69 +55,86 @@ function SimpleShopToFAPIMember() {
         setHistory((prevHistory) => [...prevHistory, {description: message}]);
     };
 
-    const mapSections = async (ssToFmMap, ssSectionKeyValue, fmSectionKeyValue) => {
+    const mapSections = async () => {
+        const targets = new Map();
         for (const ssSection of ssSections) {
-            const ssSectionName = ssSection.name;
-            ssSectionKeyValue[ssSection.id] = ssSectionName;
-
-            const select = document.querySelector(`select[id="ss-${ssSection.id}"]`);
-            const selected = select.value;
-            const name = select.options[select.selectedIndex].text;
-
-            if (selected === 'new') {
-                const fmSection = await memberSectionClient.create(ssSectionName);
-                ssToFmMap[ssSection.id] = fmSection.data.id;
-                fmSectionKeyValue[fmSection.data.id] = ssSectionName;
-                updateHistory(`Vytvořena nová sekce ${ssSectionName} (${ssSection.id}) v FAPI Member.`);
-            } else if (selected) {
-                ssToFmMap[ssSection.id] = Number(selected);
-                fmSectionKeyValue[selected] = name;
-            } else {
-                updateHistory(`Sekce ${ssSectionName} (${ssSection.id}) nebude migrována.`);
+            const selected = selectedSections[ssSection.id];
+            if (!selected) {
+                updateHistory(`Sekce ${ssSection.name} (${ssSection.id}) přeskočena.`);
+                continue;
             }
+
+            let target = sections.find((section) => String(section.id) === selected);
+            if (selected === 'new') {
+                const response = await memberSectionClient.create(ssSection.name);
+                if (!response?.success || !response.data?.id) {
+                    throw new Error(`Sekci ${ssSection.name} se nepodařilo vytvořit.`);
+                }
+                target = response.data;
+                setSections((previous) => [...previous, target]);
+                setSelectedSections((previous) => ({...previous, [ssSection.id]: String(target.id)}));
+            }
+            if (!target) {
+                throw new Error(`Cílovou sekci pro ${ssSection.name} se nepodařilo dohledat.`);
+            }
+            targets.set(Number(ssSection.id), target);
+            updateHistory(`Sekce ${ssSection.name} (${ssSection.id}) se převádí do ${target.name} (${target.id}).`);
         }
+        return targets;
     };
 
-    const handleUserMigration = async (ssToFmMap, fmSectionKeyValue) => {
+    const handleUserMigration = async (targets) => {
+        let needsReview = 0;
         for (const ssSection of ssSections) {
-            const fmSectionId = ssToFmMap[ssSection.id];
-
-            if (!fmSectionId) {
+            const target = targets.get(Number(ssSection.id));
+            if (!target) {
                 continue;
             }
 
             for (const user of ssSection.users) {
-                await membershipClient.create({
-                    level: fmSectionId,
-                    send_email: false,
-                    email: user.email,
-                    registered: user?.registered,
-                    until: user?.until
-                });
-
-                updateHistory(`Uživatel ${user.email} byl přidán do členské sekce ${fmSectionKeyValue[fmSectionId]} (${fmSectionId})`);
+                const response = await membershipClient.importSimpleShopMembership(ssSection.id, user.id, target.id);
+                const status = response?.status;
+                if (!Object.prototype.hasOwnProperty.call(membershipResults, status)) {
+                    throw new Error(`Převod členství ${user.email} v sekci ${target.name} se nepodařilo potvrdit.`);
+                }
+                if (['invalid_dates', 'source_missing', 'conflict'].includes(status)) {
+                    needsReview++;
+                }
+                updateHistory(`${membershipResults[status]} – ${user.email}, ${target.name} (${target.id}).`);
             }
         }
+        return needsReview;
     };
 
-    const handlePageMigration = async (ssToFmMap, fmSectionKeyValue) => {
-        for (const pageGroups of pagesGroups) {
-            const pageId = pageGroups.id;
-            const name = pageGroups.name;
-            const ssSectionIds = pageGroups.groups;
+    const handlePageMigration = async (targets) => {
+        let needsReview = 0;
+        const assignments = new Map();
+        for (const page of pagesGroups) {
+            const pageTargets = page.groups.map((groupId) => targets.get(Number(groupId))).filter(Boolean);
+            if (pageTargets.length === 0) {
+                continue;
+            }
+            if (page.requiresReview) {
+                needsReview++;
+                updateHistory(`Ochranu obsahu ${page.name} (${page.id}) nastavte ručně a ověřte na kopii webu.`);
+                continue;
+            }
 
-            for (const ssSectionId of ssSectionIds) {
-                const fmSectionId = ssToFmMap[ssSectionId];
-
-                if (!fmSectionId) {
-                    continue;
+            for (const target of pageTargets) {
+                if (!assignments.has(target.id)) {
+                    assignments.set(target.id, {name: target.name, pageIds: new Set()});
                 }
-
-                await pageClient.addPagesToLevel(Number(fmSectionId), [Number(pageId)]);
-
-                updateHistory(`Stránka ${name} ${pageId} byla přiřazena pod členskou sekci ${fmSectionKeyValue[fmSectionId]} (${fmSectionId})`);
+                assignments.get(target.id).pageIds.add(page.id);
             }
         }
+        for (const [levelId, {name, pageIds}] of assignments) {
+            const response = await pageClient.addPagesToLevel(levelId, [...pageIds]);
+            if (!response?.success) {
+                throw new Error(`Přiřazení obsahu v sekci ${name} se nepodařilo potvrdit.`);
+            }
+            updateHistory(`Přiřazeno ${pageIds.size} položek obsahu do sekce ${name} (${levelId}).`);
+        }
+        return needsReview;
     };
 
     const handleStartMigration = async () => {
@@ -109,36 +143,29 @@ function SimpleShopToFAPIMember() {
         setMigrating(true);
         setHistory([{description: 'Začátek migrace! Tuto stránku nezavírejte dokud migrace neskončí.'}]);
 
-        const ssSectionKeyValue = {};
-        const fmSectionKeyValue = {};
-        const ssToFmMap = {};
-
-        await mapSections(ssToFmMap, ssSectionKeyValue, fmSectionKeyValue);
-
-        for (const [ssId, fmId] of Object.entries(ssToFmMap)) {
-            updateHistory(`Mapování sekce SimpleShop: ${ssSectionKeyValue[ssId]} (${ssId}) na FAPI Member: ${fmSectionKeyValue[fmId]} (${fmId}).`);
+        try {
+            const targets = await mapSections();
+            const membersToReview = await handleUserMigration(targets);
+            const pagesToReview = await handlePageMigration(targets);
+            if (membersToReview + pagesToReview > 0) {
+                updateHistory(`Před přepnutím vyřešte členství (${membersToReview}) a obsah (${pagesToReview}) označené ke kontrole.`);
+            } else {
+                updateHistory('Převod vybraných sekcí a obsahu dokončen.');
+            }
+            updateHistory('Před přepnutím ověřte přihlášení a ochranu obsahu na kopii webu po deaktivaci SimpleShopu.');
+        } catch (error) {
+            updateHistory('Převod se zastavil. Zkontrolujte poslední krok a přiřazení cílových sekcí před opakováním.');
+            if (error instanceof Error) {
+                updateHistory(error.message);
+            }
+        } finally {
+            setMigrating(false);
         }
-
-        await handleUserMigration(ssToFmMap, fmSectionKeyValue);
-        await handlePageMigration(ssToFmMap, fmSectionKeyValue);
-
-        updateHistory('Migrace dokončena!');
-        updateHistory('Zkontrolujte správnost přiřazení uživatelů a stránek.');
-        updateHistory('Pokud je vše v pořádku, můžete deaktivovat plugin SimpleShop.');
-        updateHistory('Otestujte si přihlášení a přístup k stránkám.');
-        setMigrating(false);
     };
 
     if (sections === null) {
         return <Loading/>;
     }
-
-    const findDefaultValue = (ssSection) => {
-        const found = sections.find((section) =>
-            section.name.localeCompare(ssSection.name, undefined, {sensitivity: 'base'}) === 0
-        );
-        return found ? found.id : '';
-    };
 
     return (
         <div className="content-connection">
@@ -149,7 +176,7 @@ function SimpleShopToFAPIMember() {
                 <ol>
                     <li>Vytvoří nové členské sekce na základě stávajících nastavení v SimpleShopu.</li>
                     <li>Přiřadí uživatele do odpovídajících členských sekcí ve FAPI Member.</li>
-                    <li>Přiřadí stránky do nových členských sekcí ve FAPI Member.</li>
+                    <li>Přiřadí chráněné veřejné stránky, příspěvky a podporované typy obsahu.</li>
                 </ol>
                 <p>Stačí vybrat odpovídající členskou sekci FAPI Member pro každou stávající členskou sekci
                     SimpleShopu.</p>
@@ -203,9 +230,8 @@ function SimpleShopToFAPIMember() {
                 </ul>
 
                 <h3>Jak poznáte, že migrace proběhla úspěšně?</h3>
-                <p>Po spuštění migrace můžete deaktivovat SimpleShop plugin. Pokud se testovací uživatel, kterého jste
-                    si přiřadili k několika členským sekcím, po migraci stále dostane k zamčeným stránkám, znamená to,
-                    že migrace proběhla úspěšně.</p>
+                <p>Na kopii webu vyřešte označené záznamy, doplňte ochranu bloků a přesměrování a ověřte přístupy členů
+                    i anonymních návštěvníků po deaktivaci SimpleShopu.</p>
 
                 <h3>Kompatibilita a verze WordPressu:</h3>
                 <p>Migrace sama o sobě není závislá na verzi WordPressu. Plugin FAPI Member však podporuje verzi
@@ -231,7 +257,15 @@ function SimpleShopToFAPIMember() {
                         <tr key={ssSection.id}>
                             <td>{ssSection.name}</td>
                             <td>
-                                <select id={'ss-' + ssSection.id} defaultValue={findDefaultValue(ssSection)}>
+                                <select
+                                    id={'ss-' + ssSection.id}
+                                    value={selectedSections[ssSection.id] ?? ''}
+                                    disabled={migrating}
+                                    onChange={(event) => {
+                                        const value = event.target.value;
+                                        setSelectedSections((previous) => ({...previous, [ssSection.id]: value}));
+                                    }}
+                                >
                                     <option value="">-- Žádná sekce --</option>
                                     <option value="new">Vytvořit novou sekci podle SimpleShop pluginu</option>
                                     {sections.map((section) => (

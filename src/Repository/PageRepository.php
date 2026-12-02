@@ -88,7 +88,7 @@ class PageRepository extends Repository
 	}
 
 	/**
-	 * @return array<int, string>
+	 * @return array<int, int|string>
 	 */
 	public function getPageIdsByLevelId(int $levelId): array
 	{
@@ -101,7 +101,7 @@ class PageRepository extends Repository
 			return $pages;
 		}
 
-		foreach ($cptsByLevels[$levelId] as $cpt) {
+		foreach ((array) $cptsByLevels[$levelId] as $cpt) {
 			$pages[] = $cpt;
 		}
 
@@ -115,12 +115,7 @@ class PageRepository extends Repository
 
 	public function addPages(int $levelId, array $newPageIds): array
 	{
-		$old = $this->getTermMeta($levelId, $this->key);
-		$old = (empty( $old )) ? null : json_decode($old, true);
-
-		$all = ($old === null) ? $newPageIds : array_merge( $old, $newPageIds);
-
-		return $this->updatePagesForLevel($levelId, $all);
+		return $this->updatePagesForLevel($levelId, array_merge($this->getPageIdsByLevelId($levelId), $newPageIds));
 	}
 
 	public function updatePagesForLevel(int $levelId, array $pagesData): array
