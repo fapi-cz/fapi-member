@@ -309,17 +309,44 @@ final class Bootstrap
 			$pagesGroups = [];
 
 			$pages = get_posts([
-				'post_type' => 'page',
+				'post_type' => PostTypeHelper::getSupportedPostTypes(),
+				'post_status' => 'publish',
 				'numberposts' => -1,
 			]);
 
-			$ss = \Redbit\SimpleShop\WpPlugin\SimpleShop::getInstance();
+			$access = \Redbit\SimpleShop\WpPlugin\SimpleShop::getInstance()->get_access();
+			$frontPageId = (int) get_option('page_on_front');
+			$timeRules = [
+				'get_post_date_to_access',
+				'get_post_date_until_to_access',
+				'get_post_days_to_access',
+				'get_expire_days_after_registration',
+			];
 
 			foreach ($pages as $page) {
+				$pageGroups = $access->get_post_groups($page->ID);
+				if (!is_array($pageGroups) || $pageGroups === []) {
+					continue;
+				}
+
+				$requiresReview = $page->ID === $frontPageId;
+				foreach ($timeRules as $rule) {
+					try {
+						$requiresReview = $requiresReview || (is_callable([$access, $rule]) && $access->$rule($page->ID));
+					} catch (\Throwable) {
+						$requiresReview = true;
+					}
+
+					if ($requiresReview) {
+						break;
+					}
+				}
+
 				$pagesGroups[] = [
 					'id' => $page->ID,
 					'name' => $page->post_title,
-					'groups' => $ss->get_access()->get_post_groups($page->ID),
+					'groups' => $pageGroups,
+					'requiresReview' => $requiresReview,
 				];
 			}
 

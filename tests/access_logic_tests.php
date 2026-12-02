@@ -33,6 +33,11 @@ if (!class_exists('WP_REST_Request')) {
 		{
 			return $this->params;
 		}
+
+		public function get_json_params(): array
+		{
+			return $this->params;
+		}
 	}
 }
 
@@ -42,6 +47,44 @@ if (!function_exists('wp_timezone')) {
 		return new DateTimeZone('Europe/Prague');
 	}
 }
+
+function current_datetime(): DateTimeImmutable
+{
+	return new DateTimeImmutable('now', wp_timezone());
+}
+
+function current_user_can(string $capability): bool
+{
+	return ($GLOBALS['migrationAdmin'] ?? false) && $capability === 'manage_options';
+}
+
+function get_userdata(int $userId): object|false
+{
+	return $userId === 7 ? (object) ['ID' => $userId] : false;
+}
+
+function get_post_type(int $postId): string|false
+{
+	return $postId === 13 ? 'ssc_group' : false;
+}
+
+function get_post_status(int $postId): string|false
+{
+	return $postId === 13 ? 'publish' : false;
+}
+
+final class SimpleShopMembershipFixture
+{
+	public static array $sourceMembership = [];
+	public array $groups;
+
+	public function __construct(int $userId)
+	{
+		$this->groups = $userId === 7 ? [13 => self::$sourceMembership] : [];
+	}
+}
+
+class_alias(SimpleShopMembershipFixture::class, 'Redbit\SimpleShop\WpPlugin\Membership');
 
 $currentUserId = 7;
 $redirectUrl = null;
@@ -201,6 +244,27 @@ final class CapturingMembershipService extends MembershipService
 	{
 		$this->savedMembership = $newMembership;
 	}
+
+	public function fixMemberships(int $userId): void
+	{
+	}
+}
+
+final class MigrationPageRepository extends PageRepository
+{
+	public function __construct()
+	{
+	}
+
+	public function getPageIdsByLevelId(int $levelId): array
+	{
+		return [12, 'fixture_lesson'];
+	}
+
+	public function updatePagesForLevel(int $levelId, array $pagesData): array
+	{
+		return $pagesData;
+	}
 }
 
 final class UnlockPageRepository extends PageRepository
@@ -338,6 +402,7 @@ function membership(
 function createUnlockController(
 	MembershipRepository $membershipRepository,
 	CapturingMembershipService $membershipService,
+	LevelRepository|null $levelRepository = null,
 ): MembershipsController {
 	$level = new MemberLevel([
 		'id' => 20,
@@ -353,7 +418,7 @@ function createUnlockController(
 
 	foreach ([
 		'apiController' => new TestApiController(),
-		'levelRepository' => new UnlockLevelRepository($level),
+		'levelRepository' => $levelRepository ?? new UnlockLevelRepository($level),
 		'membershipRepository' => $membershipRepository,
 		'redirectService' => new DenyingRedirectService(),
 		'membershipService' => $membershipService,
@@ -486,5 +551,38 @@ assertSameValue(
 	$batchedMembershipService->processedUserIds,
 	'Every user must be processed exactly once.',
 );
+
+$GLOBALS['migrationAdmin'] = true;
+$levels = new ExistingLevelRepository([20]);
+$migrationRequest = new WP_REST_Request(['group_id' => 13, 'user_id' => 7, 'level_id' => 20]);
+$sourceExpiry = current_datetime()->modify('+1 day')->format(Format::DATE);
+$sourceStart = current_datetime()->modify('-2 days')->format(Format::DATE);
+$capturingService = new CapturingMembershipService();
+$controller = createUnlockController(new InMemoryMembershipRepository([], $levels), $capturingService, $levels);
+
+SimpleShopMembershipFixture::$sourceMembership = ['subscription_date' => '', 'valid_to' => $sourceExpiry];
+assertSameValue(['status' => 'invalid_dates'], $controller->importSimpleShopMembership($migrationRequest), 'A missing registration date must be reported.');
+assertSameValue(null, $capturingService->savedMembership, 'A missing registration date must not create unlimited access.');
+
+SimpleShopMembershipFixture::$sourceMembership = ['subscription_date' => $sourceStart, 'valid_to' => '2030-02-31'];
+assertSameValue(['status' => 'invalid_dates'], $controller->importSimpleShopMembership($migrationRequest), 'An invalid expiration must be reported.');
+
+SimpleShopMembershipFixture::$sourceMembership['valid_to'] = $sourceExpiry;
+assertSameValue(['status' => 'created'], $controller->importSimpleShopMembership($migrationRequest), 'A valid source membership can be imported.');
+assertSameValue($sourceStart . 'T00:00:00', $capturingService->savedMembership->getRegistered()->format(Format::DATE_TIME), 'A date-only registration starts at midnight.');
+assertSameValue($sourceExpiry . 'T23:59:59', $capturingService->savedMembership->getUntil()->format(Format::DATE_TIME), 'An expiration covers the final day.');
+
+$matching = new InMemoryMembershipRepository([$capturingService->savedMembership], $levels);
+$capturingService->savedMembership = null;
+$controller = createUnlockController($matching, $capturingService, $levels);
+assertSameValue(['status' => 'existing'], $controller->importSimpleShopMembership($migrationRequest), 'An identical rerun must confirm the existing record.');
+assertSameValue(null, $capturingService->savedMembership, 'An identical rerun must not write a membership.');
+
+$longer = new InMemoryMembershipRepository([membership(20, $now->modify('-2 days'), $now->modify('+30 days'))], $levels);
+$controller = createUnlockController($longer, $capturingService, $levels);
+assertSameValue(['status' => 'conflict'], $controller->importSimpleShopMembership($migrationRequest), 'A different target term must be reported.');
+assertSameValue(null, $capturingService->savedMembership, 'A different target term must not be overwritten.');
+
+assertSameValue([12, 'fixture_lesson', 24], (new MigrationPageRepository())->addPages(20, [24]), 'Adding content must retain custom post-type assignments.');
 
 echo "Access logic tests passed.\n";

@@ -59,6 +59,14 @@ export default class MembershipClient extends Client {
 		return memberships;
 	}
 
+	async importSimpleShopMembership(groupId, userId, levelId) {
+		return await this.sendRequest('importSimpleShopMembership', RequestMethodType.POST, {
+			group_id: groupId,
+			user_id: userId,
+			level_id: levelId,
+		});
+	}
+
 	async update(userId, memberships) {
 
 		if (memberships === null) {
