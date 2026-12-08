@@ -2,6 +2,7 @@
 
 namespace FapiMember\Api\V2\Endpoints;
 
+use DateTimeImmutable;
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Container\Container;
 use FapiMember\FapiMemberPlugin;
@@ -12,6 +13,7 @@ use FapiMember\Model\Enums\Alert;
 use FapiMember\Model\Enums\Format;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\RequestMethodType;
+use FapiMember\Model\Enums\UserPermission;
 use FapiMember\Model\Membership;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MembershipRepository;
@@ -23,6 +25,7 @@ use FapiMember\Service\MembershipService;
 use FapiMember\Service\RedirectService;
 use FapiMember\Service\UserService;
 use FapiMember\Utils\DateTimeHelper;
+use Redbit\SimpleShop\WpPlugin\Membership as SimpleShopMembership;
 use Throwable;
 use WP_REST_Request;
 
@@ -83,6 +86,78 @@ class MembershipsController
 		}
 
 		return $membershipData;
+	}
+
+	public function importSimpleShopMembership(WP_REST_Request $request): array
+	{
+		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
+		if (!current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
+			$this->apiController->callbackError(['description' => 'Permission denied. Missing required capability.']);
+		}
+
+		$body = $request->get_json_params() ?? [];
+		$groupId = $this->apiController->extractParam($body, 'group_id', IntType::class);
+		$userId = $this->apiController->extractParam($body, 'user_id', IntType::class);
+		$levelId = $this->apiController->extractParam($body, 'level_id', IntType::class);
+		if (!$this->levelRepository->exists($levelId)) {
+			$this->apiController->callbackError(['description' => 'The target level does not exist.']);
+		}
+
+		if (!class_exists(SimpleShopMembership::class) || !get_userdata($userId)
+			|| get_post_type($groupId) !== 'ssc_group' || get_post_status($groupId) !== 'publish'
+		) {
+			return ['status' => 'source_missing'];
+		}
+
+		$source = (new SimpleShopMembership($userId))->groups[$groupId] ?? null;
+		if ($source === null) {
+			return ['status' => 'source_missing'];
+		}
+
+		$start = $source['subscription_date'] ?? null;
+		$end = $source['valid_to'] ?? null;
+		$registered = $this->parseSimpleShopDate($start, Format::DATE_TIME_BASIC)
+			?? $this->parseSimpleShopDate($start, Format::DATE);
+		$unlimited = $end === null || $end === '';
+		$until = $unlimited ? null : $this->parseSimpleShopDate($end, Format::DATE)?->setTime(23, 59, 59);
+		if ($registered === null || (!$unlimited && ($until === null || $until < $registered))) {
+			return ['status' => 'invalid_dates'];
+		}
+
+		if ($until !== null && $until < current_datetime()) {
+			return ['status' => 'expired'];
+		}
+
+		$existing = $this->membershipRepository->getOneByUserIdAndLevelId($userId, $levelId);
+		if ($existing !== null) {
+			$sameDates = $existing->getRegistered()?->format(Format::DATE_TIME) === $registered->format(Format::DATE_TIME)
+				&& $existing->getUntil()?->format(Format::DATE_TIME) === $until?->format(Format::DATE_TIME)
+				&& $existing->isUnlimited() === $unlimited;
+
+			return ['status' => $sameDates ? 'existing' : 'conflict'];
+		}
+
+		$this->membershipService->saveOne(new Membership([
+			'user_id' => $userId,
+			'level_id' => $levelId,
+			'registered' => $registered,
+			'until' => $until,
+			'is_unlimited' => $unlimited,
+		]));
+		$this->membershipService->fixMemberships($userId);
+
+		return ['status' => 'created'];
+	}
+
+	private function parseSimpleShopDate(mixed $value, string $format): DateTimeImmutable|null
+	{
+		if (!is_string($value) || str_contains($value, "\0")) {
+			return null;
+		}
+
+		$date = DateTimeHelper::createOrNull($value, '!' . $format);
+
+		return $date?->format($format) === $value ? $date : null;
 	}
 
 	public function updateAllForUser(WP_REST_Request $request): void
