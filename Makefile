@@ -57,51 +57,60 @@ update-version:
 	echo "Version updated to $(version)"
 
 build: ## Builds the plugin source code
-	[ -d wp-build ] && rm -d -r wp-build
-	[ -d wp-build-test ] && rm -d -r wp-build-test
-	(cd app && npm install)
-	make react-build
-	make divi-build
+	docker exec node yarn --cwd multiple-blocks install --frozen-lockfile
+	docker exec node yarn --cwd multiple-blocks build
+	yarn --cwd app install --frozen-lockfile
+	$(MAKE) react-build
+	$(MAKE) divi-build
+	$(MAKE) package
+
+.PHONY: package
+package: ## Packages the prepared assets together with their sources
+	if [ -d wp-build ]; then rm -r wp-build; fi
+	if [ -d wp-build-test ]; then rm -r wp-build-test; fi
 	mkdir wp-build-test
 	mkdir wp-build-test/fapi-member
 	mkdir wp-build
 	mkdir wp-build/app
 	mkdir wp-build/multiple-blocks
 	cp fapi-member.php wp-build/fapi-member.php
+	cp composer.json wp-build/composer.json
 	cp uninstall.php wp-build/uninstall.php
 	rsync -av --exclude='Divi' src/ wp-build/src/
 	mkdir -p wp-build/src/Divi/includes
 	mkdir -p wp-build/src/Divi/scripts
-	cp -r src/Divi/includes/ wp-build/src/Divi/includes
-	cp -r src/Divi/scripts/ wp-build/src/Divi/scripts
+	rsync -a src/Divi/includes/ wp-build/src/Divi/includes/
+	rsync -a src/Divi/scripts/ wp-build/src/Divi/scripts/
 	cp src/Divi/FapiMemberDivi.php wp-build/src/Divi/FapiMemberDivi.php
 	cp -r app/dist wp-build/app/dist
+	rsync -a --exclude='*.test.js' --exclude='*.css' app/src/ wp-build/app/src/
+	cp app/package.json app/yarn.lock app/webpack.config.js app/webpack.divi.config.js app/.babelrc wp-build/app/
 	cp -r vendor wp-build/vendor
-	cp -r libs wp-build/libs
-	cp -r media wp-build/media
+	mkdir -p wp-build/libs/nette/utils wp-build/libs/smartemailing/types
+	cp -r libs/nette/utils/src wp-build/libs/nette/utils/
+	cp -r libs/smartemailing/types/src wp-build/libs/smartemailing/types/
+	rsync -a --exclude='/dist/' --exclude='/font/specimen_files/' media/ wp-build/media/
 	cp -r languages wp-build/languages
 	cp -r _sources wp-build/_sources
 	cp -r multiple-blocks/build wp-build/multiple-blocks/build
-	cp -r multiple-blocks/includes wp-build/multiple-blocks/includes
+	rsync -a --exclude='*.test.js' multiple-blocks/includes/ wp-build/multiple-blocks/includes/
 	cp multiple-blocks/multiple-blocks.php wp-build/multiple-blocks/multiple-blocks.php
-	cp multiple-blocks/package.json wp-build/multiple-blocks/package.json
+	cp multiple-blocks/package.json multiple-blocks/yarn.lock wp-build/multiple-blocks/
 	cp multiple-blocks/webpack.config.js wp-build/multiple-blocks/webpack.config.js
-	find wp-build -type f -name '*.scss' -delete
+	find wp-build -name '.DS_Store' -delete
 	find wp-build -type f -name '*.map' -delete
-	find wp-build -type f -name '*.txt' -delete
+	find wp-build -type f -name '*.txt' ! -name '*LICENSE*.txt' -delete
 	find wp-build -type f -name '*.html' -delete
 	cp readme.txt wp-build/readme.txt
-	rm -d -r wp-build/media/font/specimen_files
 	cp -r wp-build/* wp-build-test/fapi-member/
 	(cd wp-build-test && zip -r fapi-member.zip fapi-member)
 	rm -rf wp-build-test/fapi-member
+	php tests/package_tests.php wp-build-test/fapi-member.zip
 
 prepare-deploy: isset-version ## Prepares everything for a deploy
 	make update-version version=$(version)
-	docker exec node /bin/sh -c 'yarn --cwd multiple-blocks install'
-	docker exec node /bin/sh -c 'yarn --cwd multiple-blocks build'
 	make composer-install
-	make -B build -i
+	make -B build
 	rm -rf wp-svn
 	svn co https://plugins.svn.wordpress.org/fapi-member wp-svn
 	mkdir wp-svn/tags/$(version)
@@ -170,13 +179,14 @@ git-check-new-commits:
 	fi
 
 src-build: ## Builds the src folder for deploy and creates a zip for testing on a live site.
-	make -B build -i
+	make -B build
 
 react-build: ## Builds front end react
-	npm --prefix ./app run build
+	yarn --cwd app build
+	yarn --cwd app sass ../media/fapi-member-public.scss ../media/fapi-member-public.css --no-source-map
 
 divi-build: ## Builds divi
-	npm --prefix ./src/Divi run build
+	yarn --cwd app webpack --config webpack.divi.config.js --mode production
 
 dc-up:
 	make -C .docker-fapi-member dc-up

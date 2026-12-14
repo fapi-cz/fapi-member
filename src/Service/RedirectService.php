@@ -114,11 +114,11 @@ class RedirectService
 	{
 		global $wp_query;
 
-		session_start();
-
-		$_SESSION[SessionKey::LAST_PAGE_ID] = $wp_query->post->ID;
-
-		session_write_close();
+		if (isset($wp_query->post->ID)) {
+			session_start();
+			$_SESSION[SessionKey::LAST_PAGE_ID] = $wp_query->post->ID;
+			session_write_close();
+		}
 
 		$level = $this->levelRepository->getLevelById($levelId);
 
@@ -152,32 +152,18 @@ class RedirectService
 
 		$memberships = $this->membershipService->getActiveWithAccessByUserId($userId);
 
-		$allowedPages = [];
-
-		foreach ($memberships as $membership) {
-			$allowedPages = array_merge(
-				$this->pageRepository->getPageIdsByLevelId($membership->getLevelId()),
-				$allowedPages,
-			);
-		}
-
-		$allowedPages = array_unique(array_filter($allowedPages));
-		$lastPageId = null;
 		session_start();
-
-		if (
-			isset($_SESSION[SessionKey::LAST_PAGE_ID]) &&
-			$_SESSION[SessionKey::LAST_PAGE_ID] !== null &&
-			in_array($_SESSION[SessionKey::LAST_PAGE_ID], $allowedPages)
-		) {
-			$lastPageId = $_SESSION[SessionKey::LAST_PAGE_ID];
-		}
-
-		$_SESSION[SessionKey::LAST_PAGE_ID] = null;
+		$savedPageId = $_SESSION[SessionKey::LAST_PAGE_ID] ?? $_SESSION['fm_last_page_id'] ?? null;
+		unset($_SESSION[SessionKey::LAST_PAGE_ID], $_SESSION['fm_last_page_id']);
 		session_write_close();
 
-		if ($lastPageId !== null) {
-			$this->redirectToPage($lastPageId);
+		if (is_int($savedPageId) && $savedPageId > 0) {
+			foreach ($memberships as $membership) {
+				$pageIds = $this->pageRepository->getLockedPageIdsByLevelId($membership->getLevelId());
+				if (in_array($savedPageId, $pageIds, true)) {
+					$this->redirectToPage($savedPageId);
+				}
+			}
 		}
 
 		$pages = array_map(
@@ -225,7 +211,7 @@ class RedirectService
 	#[NoReturn]
 	public function redirectToPage(int $pageId): void
 	{
-		wp_redirect(get_permalink($pageId));
+		wp_safe_redirect(get_permalink($pageId));
 
 		exit;
 	}
@@ -233,7 +219,7 @@ class RedirectService
 	#[NoReturn]
 	public function redirectToHomePage(): void
 	{
-		wp_redirect(home_url());
+		wp_safe_redirect(home_url());
 
 		exit;
 	}
@@ -253,7 +239,7 @@ class RedirectService
 			$alert = '';
 		}
 
-		wp_redirect(
+		wp_safe_redirect(
 			admin_url(
 				sprintf(
 					'/admin.php?page=fapi-member-options&subpage=%s%s%s',

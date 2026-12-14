@@ -1,0 +1,61 @@
+name: FAPI Member
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test and build administration and Divi
+        run: |
+          yarn --cwd app install --frozen-lockfile
+          yarn --cwd app jest --runInBand --watch=false --modulePaths='<rootDir>/src'
+          make react-build divi-build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 16.20.2
+      - name: Test and build editor blocks
+        run: |
+          yarn --cwd multiple-blocks install --frozen-lockfile
+          yarn --cwd multiple-blocks test:unit --runInBand --watch=false
+          yarn --cwd multiple-blocks build
+      - name: Check distribution and activate it on clean WordPress
+        run: |
+          php tests/access_logic_tests.php
+          make package
+          unzip -q wp-build-test/fapi-member.zip -d "$RUNNER_TEMP"
+          bash tests/wordpress_ci.sh "$RUNNER_TEMP/fapi-member" wordpress:7.2-php8.3-apache
+      - name: Reject a ZIP missing one administration chunk
+        run: |
+          archive="$RUNNER_TEMP/missing-chunk.zip"
+          cp wp-build-test/fapi-member.zip "$archive"
+          chunk=$(unzip -Z1 "$archive" | grep -E '^fapi-member/app/dist/[0-9]+\.[a-f0-9]+\.bundle\.js$' | sed -n '1p')
+          test -n "$chunk"
+          zip -d "$archive" "$chunk"
+          if php tests/package_tests.php "$archive" > "$RUNNER_TEMP/missing-chunk.log" 2>&1; then
+            echo "Distribution checks accepted a ZIP without $chunk" >&2
+            exit 1
+          fi
+          if ! grep -Fq "Missing or empty file ${chunk#fapi-member/}" "$RUNNER_TEMP/missing-chunk.log"; then
+            cat "$RUNNER_TEMP/missing-chunk.log" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fapi-member
+          path: wp-build-test/fapi-member.zip
+          if-no-files-found: error

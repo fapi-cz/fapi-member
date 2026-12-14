@@ -55,21 +55,21 @@ class FapiMemberDivi
 	public function addFields(array $unprocessedFields): array
 	{
 		$newFields['fm-action-field'] = [
-			'label' => esc_html__( 'Zobrazení prvku', 'fmd-fm-divi' ),
+			'label' => esc_html__('Zobrazení prvku', 'fapi-member'),
 			'type' => 'select',
 			'option_category' => 'basic_option',
 			'options' => $this->actionOptions,
-			'description' => esc_html__( 'Podmínka, pod kterou se element zobrazí', 'fmd-fm-divi' ),
+			'description' => esc_html__('Podmínka, pod kterou se element zobrazí', 'fapi-member'),
 			'toggle_slug' => 'fapi-member',
 			'tab_slug' => 'custom_css',
 		];
 
 		$newFields['fm-level-field'] = [
-			'label' => esc_html__( 'Členské sekce/úrovně', 'fmd-fm-divi' ),
-			'type' => 'fmd_multi_select',
+			'label' => esc_html__('Členské sekce/úrovně', 'fapi-member'),
+			'type' => 'fapi_member_multi_select',
 			'option_category' => 'basic_option',
 			'options' => $this->getSectionsAsOptions(),
-			'description' => esc_html__( 'Výběr členských sekcí/úrovní, na které je podmínka aplikována', 'fmd-fm-divi' ),
+			'description' => esc_html__('Výběr členských sekcí/úrovní, na které je podmínka aplikována', 'fapi-member'),
 			'toggle_slug' => 'fapi-member',
 			'tab_slug' => 'custom_css',
 		];

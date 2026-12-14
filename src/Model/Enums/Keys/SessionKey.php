@@ -6,6 +6,6 @@ use FapiMember\Library\SmartEmailing\Types\Enum;
 
 class SessionKey extends Enum
 {
-	const LAST_PAGE_ID = 'fm_last_page_id';
+	const LAST_PAGE_ID = 'fapi_member_last_page_id';
 
 }

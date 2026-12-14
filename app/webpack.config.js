@@ -6,6 +6,14 @@ module.exports = {
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: 'bundle.js',
+    chunkFilename: '[id].[contenthash].bundle.js',
+    uniqueName: 'fapi-member',
+    chunkLoadingGlobal: 'fapi_member_admin_chunks',
+    clean: true,
+  },
+  externals: {
+    react: 'React',
+    'react-dom': 'ReactDOM',
   },
   resolve: {
     alias: {
@@ -36,7 +44,7 @@ module.exports = {
         ],
       },
       {
-        test: /\.js$/,
+        test: /\.jsx?$/,
         exclude: /node_modules/,
         use: {
           loader: 'babel-loader',

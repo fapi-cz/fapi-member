@@ -1,0 +1,1 @@
+"use strict";(self.fapi_member_admin_chunks=self.fapi_member_admin_chunks||[]).push([[471],{8471:(e,l,n)=>{n.r(l),n.d(l,{default:()=>r});var s=n(1594),t=n.n(s);const r=function(e){let{onlyForLevels:l}=e;return t().createElement("p",{className:"levels-content level-not-selected"},"Vyberte prosím sekci",l?null:"/úroveň")}}}]);

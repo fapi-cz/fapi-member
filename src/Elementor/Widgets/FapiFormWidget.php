@@ -4,6 +4,10 @@ namespace FapiMember\Elementor\Widgets;
 
 use Elementor\Controls_Manager;
 use Elementor\Widget_Base;
+use FapiMember\Container\Container;
+use FapiMember\Model\Enums\UserPermission;
+use FapiMember\Service\ApiService;
+use FapiMember\Utils\FormEmbed;
 
 final class FapiFormWidget extends Widget_Base {
 
@@ -63,11 +67,14 @@ final class FapiFormWidget extends Widget_Base {
 	protected function render() {
 		$settings = $this->get_settings_for_display();
 
-		echo sprintf( '<script type="text/javascript" src="https://form.fapi.cz/script.php?id=%s"></script>', $settings['path'] );
+		$url = FormEmbed::getScriptUrl($settings['path'] ?? null);
+		if ($url !== null) {
+			echo '<script type="text/javascript" src="' . esc_url($url) . '"></script>';
+		}
 	}
 
 	protected function content_template() {
-		 echo '<div style="text-align: center"> <<< Zde bude prodejní formulář >>> </div>';
+		echo '<div style="text-align: center">' . esc_html__('Zde bude prodejní formulář', 'fapi-member') . '</div>';
 	}
 
 	/**
@@ -78,16 +85,6 @@ final class FapiFormWidget extends Widget_Base {
 			return $this->formOptions;
 		}
 
-		global $FapiPlugin;
-		global $apiService;
-
-		$allClientsForms = array();
-		$clients = $apiService->getApiClients();
-
-		foreach ($clients as $client) {
-			$allClientsForms[$client->getConnection()->getApiUser()] = $client->getForms();
-		}
-
 		$this->formOptions = array(
 			'' => esc_html__(
 				'-- vyberte prodejní formulář --',
@@ -95,13 +92,17 @@ final class FapiFormWidget extends Widget_Base {
 			),
 		);
 
-		if ( $allClientsForms === false || empty( $allClientsForms ) ) {
+		if (!current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
 			return $this->formOptions;
 		}
 
-		foreach ($allClientsForms as $client => $clientForms) {
+		foreach (Container::get(ApiService::class)->getApiClients() as $client) {
+			$clientForms = $client->getForms();
+			if (!is_array($clientForms)) {
+				continue;
+			}
 			foreach ($clientForms as $form) {
-				$this->formOptions[ $form['path'] ] = $form['name'] . sprintf( ' (%s)', $client );
+				$this->formOptions[$form['path']] = $form['name'] . sprintf(' (%s)', $client->getConnection()->getApiUser());
 			}
 		}
 

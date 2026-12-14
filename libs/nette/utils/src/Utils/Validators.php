@@ -257,14 +257,12 @@ class Validators
         // RFC 5322 unquoted characters in local-part
         $alpha = "a-z\x80-\xff";
         // superset of IDN
-        return (bool) preg_match(<<<XX
-        \t\t(^
-        \t\t\t("([ !#-[\\]-~]*|\\\\[ -~])+"|{$atom}+(\\.{$atom}+)*)  # quoted or unquoted
-        \t\t\t@
-        \t\t\t([0-9{$alpha}]([-0-9{$alpha}]{0,61}[0-9{$alpha}])?\\.)+  # domain - RFC 1034
-        \t\t\t[{$alpha}]([-0-9{$alpha}]{0,17}[{$alpha}])?              # top domain
-        \t\t\$)Dix
-        XX, $value);
+        return (bool) preg_match(
+            "(^(\"([ !#-[\\]-~]*|\\\\[ -~])+\"|{$atom}+(\\.{$atom}+)*)@"
+            . "([0-9{$alpha}]([-0-9{$alpha}]{0,61}[0-9{$alpha}])?\\.)+"
+            . "[{$alpha}]([-0-9{$alpha}]{0,17}[{$alpha}])?\$)Dix",
+            $value
+        );
     }
     /**
      * Checks if the value is a valid URL address.
@@ -272,20 +270,13 @@ class Validators
     public static function isUrl(string $value): bool
     {
         $alpha = "a-z\x80-\xff";
-        return (bool) preg_match(<<<XX
-        \t\t(^
-        \t\t\thttps?://(
-        \t\t\t\t(([-_0-9{$alpha}]+\\.)*                       # subdomain
-        \t\t\t\t\t[0-9{$alpha}]([-0-9{$alpha}]{0,61}[0-9{$alpha}])?\\.)?  # domain
-        \t\t\t\t\t[{$alpha}]([-0-9{$alpha}]{0,17}[{$alpha}])?   # top domain
-        \t\t\t\t|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}  # IPv4
-        \t\t\t\t|\\[[0-9a-f:]{3,39}\\]                      # IPv6
-        \t\t\t)(:\\d{1,5})?                                   # port
-        \t\t\t(/\\S*)?                                        # path
-        \t\t\t(\\?\\S*)?                                      # query
-        \t\t\t(\\#\\S*)?                                      # fragment
-        \t\t\$)Dix
-        XX, $value);
+        return (bool) preg_match(
+            "(^https?://((([-_0-9{$alpha}]+\\.)*[0-9{$alpha}]([-0-9{$alpha}]{0,61}[0-9{$alpha}])?\\.)?"
+            . "[{$alpha}]([-0-9{$alpha}]{0,17}[{$alpha}])?"
+            . '|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[[0-9a-f:]{3,39}\\])'
+            . '(:\\d{1,5})?(/\\S*)?(\\?\\S*)?(\\#\\S*)?$)Dix',
+            $value
+        );
     }
     /**
      * Checks if the value is a valid URI address, that is, actually a string beginning with a syntactically valid schema.
@@ -327,12 +318,11 @@ class Validators
      */
     public static function isTypeDeclaration(string $type): bool
     {
-        return (bool) preg_match(<<<'XX'
-        		~(
-        			\?? (?<type> \\? (?<name> [a-zA-Z_\x7f-\xff][\w\x7f-\xff]*) (\\ (?&name))* ) |
-        			(?<intersection> (?&type) (& (?&type))+ ) |
-        			(?<upart> (?&type) | \( (?&intersection) \) )  (\| (?&upart))+
-        		)$~xAD
-        XX, $type);
+        return (bool) preg_match(
+            '~(\?? (?<type> \\\\? (?<name> [a-zA-Z_\x7f-\xff][\w\x7f-\xff]*) (\\\\ (?&name))* ) |'
+            . '(?<intersection> (?&type) (& (?&type))+ ) |'
+            . '(?<upart> (?&type) | \( (?&intersection) \) ) (\| (?&upart))+ )$~xAD',
+            $type
+        );
     }
 }

@@ -7,49 +7,51 @@ import Loading from "Components/Elements/Loading";
 function UserSettingsInputs({level, membership, userId, checked, sectionRegistrationDate = null, setSectionRegistrationDate = () => {}}) {
 	const today = DateTimeHelper.getCurrentDateTime();
 	const [showUntilInput, setShowUntilInput] = useState((membership?.until?.getDate() ?? null) !== null)
-	const [unlockDate, setUnlockDate] = useState(null)
-	const membershipClient = new MembershipClient();
-
-	if(sectionRegistrationDate === null) {
-		setSectionRegistrationDate(today.getDate());
-	}
+	const [unlockPreview, setUnlockPreview] = useState(null);
+	const canPreviewUnlock = level.parentId !== null
+		&& level.unlockType !== 'disallow'
+		&& level.unlockType !== null
+		&& userId !== null;
 
 	useEffect(() => {
-		const loadData = async () => {
-			var newUnlockDate = await membershipClient.getUnlockDate(
-				level.id,
-				userId,
-				sectionRegistrationDate,
-			)
-			setUnlockDate(newUnlockDate);
+		if (!canPreviewUnlock) {
+			return;
 		}
 
-		if (
-			level.parentId !== null
-			&& level.unlockType !== 'disallow'
-			&& level.unlockType !== null
-			&& userId !== null
-		) {
-			setUnlockDate(null);
-			loadData();
-		}
+		let active = true;
+		setUnlockPreview(null);
+		const membershipClient = new MembershipClient();
+		membershipClient.getUnlockDate(level.id, userId, sectionRegistrationDate).then(
+			date => {
+				if (active) {
+					setUnlockPreview(date
+						? 'Úroveň bude odemčena ' + date.getDateCzech() + ' v ' + date.getHoursAndMinutes()
+						: 'Datum odemčení není k dispozici.');
+				}
+			},
+			() => {
+				if (active) {
+					setUnlockPreview('Datum odemčení se nepodařilo načíst.');
+				}
+			},
+		);
 
-	}, [sectionRegistrationDate]);
-
+		return () => {active = false;};
+	}, [canPreviewUnlock, level.id, userId, sectionRegistrationDate]);
 
 	if (!checked) {
-		if (level.unlockType === 'disallow' || level.unlockType === null || level.parentId === null) {
+		if (!canPreviewUnlock) {
 			return null;
 		}
 
-		if (unlockDate === null) {
+		if (unlockPreview === null) {
 			return <Loading/>;
 		}
 
 		return (
 			<div className='user-inputs'>
 				<div className='user-settings-automatic-unlocking-overlay'>
-					{'Úroveň bude odemčena ' + unlockDate?.getDateCzech() + ' v ' + unlockDate?.getHoursAndMinutes()}
+					{unlockPreview}
 				</div>
 			</div>
 		);

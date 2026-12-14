@@ -14,17 +14,9 @@ class ApiService
 	/** @return array<ApiClient> */
 	public function getApiClients(): array
 	{
-		$credentials = get_option(OptionKey::API_CREDENTIALS, null);
-
-		if (empty($credentials)) {
-			$credentials = [
-				[
-					'username' => null,
-					'token' => null,
-				],
-			];
-		} else {
-			$credentials = json_decode($credentials, true);
+		$credentials = json_decode(get_option(OptionKey::API_CREDENTIALS, ''), true);
+		if (!is_array($credentials)) {
+			return [];
 		}
 
 		$fapiConnections = [];

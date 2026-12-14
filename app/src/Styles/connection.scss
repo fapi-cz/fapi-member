@@ -1,6 +1,6 @@
 @import "vars";
 
-.content-connection {
+:where(#fapi-member-settings) .content-connection {
   padding: 10px;
   display: grid;
   grid-template-columns: auto max-content;
@@ -22,8 +22,4 @@
       color: $red;
     }
   }
-}
-
-.error {
-  color: $red;
 }

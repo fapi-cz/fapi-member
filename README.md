@@ -1,3 +1,8 @@
+# FAPI Member
+
+[Příručka pro správce členského webu](PRIRUCKA.md) popisuje přístup do sekcí,
+odemykání úrovní, prodej ve FAPI, e-maily, import a řešení běžných potíží.
+
 ## Start up:
 1. run `make -C .docker-fapi-member dc-up-front`   (pro macbook si doplnit do docker-compose.yml k db: platform: linux/x86_64)
 
@@ -34,22 +39,37 @@ kdy je již pro nahrazení zástupných symbolů potřeba znát pouze stav půvo
 ### Refactoring front-endu (2024)
 
 Byly zahozeny php šablony a celý front-end byl předělán do reactu. Byla vytvořena nová verze API (v2),
-která je používána při komunikaci s front-endem. API v2 je momentálně pouze interní a není možné na ni posílat dotazy z jiných webů.
+kterou používá administrace. Ověření požadavků popisuje část [API a callback](#api-a-callback).
 
 ## Datové struktury
 
-Plugin nedělá zásah do DB.
+Členství a nastavení používají úložiště WordPressu. Pro statistiky plugin při
+inicializaci zakládá chybějící tabulky `fapi_membership_changes` a `fapi_member_activity`
+s prefixem webu, znakovou sadou a řazením WordPressu. Na starších instalacích
+dál používá existující tabulky `fm_membership_changes` a `fm_member_activity`.
+Pokud se po migraci nepodaří načíst uložený výběr tabulek, plugin pro daný
+požadavek pozastaví obě statistiky. Při dalším načtení výběr ověří znovu.
+Pokud se nepodaří ověřit strukturu některé tabulky, plugin pro daný požadavek
+pozastaví čtení i zápis dotčené statistiky. Náhradní tabulku nezaloží a při
+dalším načtení ověření zopakuje.
+Pokud se výběr tabulek nepodaří uložit, plugin dál čte historii z původních
+tabulek a při dalším načtení zápis zopakuje.
+Členství ani historii při aktualizaci nepřepisuje.
+
+Noví členové dostávají roli **Člen (FAPI)** (`fapi_member`). Starší účty s rolí `member` plugin
+považuje za členy FAPI jen tehdy, mají-li uložené alespoň jedno členství.
+Cizí role nemění.
 
 ### Členství
 
-Členství je uloženo jako meta k uživateli pod klíčem v `FapiMembershipLoader::MEMBERSHIP_META_KEY`.
+Členství je uloženo jako meta k uživateli pod klíčem `fapi_user_memberships`.
 Struktura je následující:
 ~~~json
 [
   {
     "level":  12, 
     "registered": "2020-01-01T20:00:01", 
-    "until": "2020-01-01T20:00:01",
+    "until": null,
     "isUnlimited": true
   },
   {
@@ -63,12 +83,12 @@ Struktura je následující:
 
 ### Historie členství
 
-Historie členství je uložena jako user meta po klíčem v `FapiMembershipLoader::MEMBERSHIP_HISTORY_META_KEY`.
-Ukládá se pole serializovaných FapiMembership objektů.
+Změny členství se ukládají do `fapi_membership_changes`. Při prvním založení tabulky
+plugin doplní záznamy o vzniku existujících členství podle jejich data registrace.
 
 ### Úrovně
 
-Úrovně jsou uloženy jako neveřejná taxonomie s názvem v `FapiLevels::TAXONOMY`.
+Sekce a úrovně jsou nadřazené a podřazené položky neveřejné taxonomie `fapi_levels`.
 
 ### Nastavení úrovně
 
@@ -77,12 +97,36 @@ term meta: `fapi_pages`, `fapi_email_*`, `fapi_page_*`
 
 ### Globální nastavení
 
-Plugin si ukládá data i do options: `fapiMemberApiChecked`, `fapiSettings`, `fapiMemberApiKey`, `fapiMemberApiEmail`
+Klíče voleb jsou v `src/Model/Enums/Keys/OptionKey.php`. Před prvním načtením
+nastavení se starší volby včetně přístupového tokenu přesunou pod prefix
+`fapi_member_`. Přechod funguje i při shodném čísle verze pluginu. Pokud existují
+oba klíče, plugin ponechá hodnotu pod novým klíčem a starý klíč odstraní.
+Při chybě čtení voleb plugin přenos odloží, nevygeneruje nový token a pro
+daný požadavek pozastaví práci se statistikami.
+Pokud zápis selže, plugin dál používá původní hodnotu a při dalším načtení
+přenos zopakuje.
+Plugin ověří původní tabulky statistik a naplánované odemčení i v případě,
+že v databázi chybí `fapiMemberVersion`.
+Při převodu naplánovaného odemčení plugin zachová původní čas. Pokud se
+nepodaří naplánovat novou událost nebo odstranit původní, převod zopakuje
+při dalším načtení.
+Přiřazení celých typů obsahu ukládá `fapi_member_post_types` odděleně od ID stránek.
 
 ## API a callback
 
-Většinou publikované routy fungují jen s url rewritingem, tyhle ošklivé níže
-by měly být univerzálnější.
+Příklady s `rest_route` fungují i bez přepisování adres. Adresy a formát
+úspěšného předání členství zůstávají stejné. Pro vlastní integrace platí tyto změny.
+
+- Veřejné `GET /fapi/v1/sections` vrací u sekcí `id`, `name` a `levels`. U vnořených
+  úrovní zpřístupňuje jen `id` a `name`. Tyto údaje využívá výběr ve FAPI.
+  `sections-simple` zůstává veřejným plochým seznamem. Názvy sekcí jsou veřejné.
+- Podrobnosti úrovní včetně `page_ids` a přesměrování získá správce s
+  `manage_options`. Seznam účtů a formulářů je také jen pro správce. Při použití
+  přihlašovacích cookies WordPressu předejte REST nonce v hlavičce `X-WP-Nonce`.
+- `/fapi/v2/sections` podporuje i stávající ověření tokenem pluginu v JSON těle.
+  Tento token dává přístup i k dalším operacím správy. Uchovávejte ho na serveru.
+  Odemčení úrovně členem používá přihlášení a aktuální REST nonce z krátkého kódu.
+  Dříve uložené odkazy bez něj se musí nechat znovu vykreslit.
 
 ### URL pro definované sekce a úrovně
 ~~~
@@ -94,15 +138,21 @@ by měly být univerzálnější.
 ~~~
 [site]/?rest_route=/fapi/v1/callback&level[]=1&level[]=2&days=31
 ~~~
-V těle požadavku očekávám url encoded string jako:
-~~~
-id=187034262&time=1614239639&security=9edbc14e1905b61af468217f60d2406d160c4fdf
-~~~
-kde `id` použiju na načtení objednávky, `time` a `security` pro validaci 
+Požadavek POST používá `application/x-www-form-urlencoded`. Pro přímé předání
+uživatele se posílá `email` a `token`. Oznámení faktury nebo voucheru obsahuje
+`id` nebo `voucher`, `time` a `security`. Plugin ověří oznámení proti údajům
+z FAPI před založením členství. Test propojení `POST /fapi/v1/check-connection`
+přijímá `token` ve stejném formátu. Token ani API klíč nepatří do adresy URL.
+Při výjimce vrací callback HTTP 400 a `success: false`. Text výjimky se v poli
+`data.description` zobrazí pouze v prostředí WordPressu `local` s platným
+tokenem a zapnutým parametrem `debug`. Samotné nastavení
+`fapi_member_is_development` na běžném webu nevypíná kontrolu podpisu.
 
 #### Chybové kódy
 
-Callback vrací při chybě status code `400` a chybový text, jsou "ošetřeny" následující stavy:
+Odmítnutí v kontrole oprávnění REST API vrací standardní odpověď WordPressu
+s HTTP 401 nebo 403. Vlastní klienti musí počítat i s těmito kódy. Chyby při
+zpracování callbacku nadále vracejí HTTP 400, například v těchto případech.
 
 - Nepodařilo se načíst invoice/voucher z API
 - Voucher status není `applied`
@@ -114,22 +164,46 @@ Callback vrací při chybě status code `400` a chybový text, jsou "ošetřeny"
 
 ## Odinstalace pluginu
 
-Plugin při deaktivaci nedělá nic. Při smazání pluginu před administraci WP se:
- - odebere taxonomie
- - odeberou options
- - odeberou user_meta všech uživatelů 
+Deaktivace vypne ochranu. `uninstall.php` při odstranění pluginu maže položky
+taxonomie, přiřazení celých typů obsahu, vybrané volby a metadata členství
+a historie u uživatelů. Nemaže uživatelské účty, stránky ani tabulky statistik.
+Přístupový token odstraní pod původním i novým klíčem. Po nové instalaci je
+třeba použít nový token.
  
 ## Transpilace JS a CSS
  
-Css je zapsáno v scss (https://sass-lang.com/documentation/cli/dart-sass), pro kompilaci do css:
-~~~
-npm run css
-~~~
+Administrace používá `window.fapi_member_admin` předané pouze na obrazovce
+pluginu a React dodaný WordPressem. PHP a `app/dist` musejí pocházet ze stejné
+revize. Webpack přidává do názvů dynamicky načítaných souborů hash jejich
+obsahu. Při změně obrazovky si tak prohlížeč vyžádá její novou verzi.
+Workflow `.github/workflows/plugin.yml` používá Yarn 1, Node.js 22 pro
+administraci a Node.js 16.20.2 pro stávající závislosti editoru bloků.
+Sestaví administraci, Divi a bloky z čitelných zdrojů.
+`make package` přidá zdroje a ověří, že ZIP obsahuje všechny dynamické soubory,
+na které odkazuje `bundle.js`. CI ověřuje i odmítnutí kopie ZIPu, ve které
+jeden takový soubor chybí. Po úspěšné
+aktivaci a testech na čistém WordPressu s `WP_DEBUG` poskytne CI soubor
+`fapi-member.zip` jako artefakt. Publikace do SVN je samostatný krok.
 
-Javascript je transpilován webpackem, pro kompilaci po úpravách:
-~~~
-npx webpack
-~~~
+## Regresní kontroly
+
+```sh
+docker exec -w /var/www/html/wp-content/plugins/fapi-member wordpress php tests/access_logic_tests.php
+docker exec -e CI=true node yarn --cwd app jest --runInBand --watch=false --modulePaths='<rootDir>/src'
+docker exec node yarn --cwd app webpack configtest webpack.config.js
+```
+
+`tests/wordpress_review_tests.php` vytváří zkušební stránky, sekce a účty.
+Použijte samostatnou čistou instalaci s prefixem tabulek začínajícím
+`fapi_member_test_`, s `WP_DEBUG`, bez přístupu k externím službám a s aktivním
+pluginem. Po aktivaci spusťte z kořene této zkušební instalace jednou přes PHP CLI
+
+```sh
+php -r 'require "wp-load.php"; require "wp-content/plugins/fapi-member/tests/wordpress_review_tests.php";'
+```
+
+Před vydáním ověřte také hotový ZIP v čistém WordPressu s Plugin Check, načtení
+administrace, uložení omezení a přihlášení běžného člena v podporovaných editorech.
 
 ## Gutenberg: omezení vnořených bloků
 
@@ -144,23 +218,18 @@ docker exec node sh -c 'yarn --cwd multiple-blocks test:unit --runInBand --watch
 docker exec node sh -c 'yarn --cwd multiple-blocks build'
 ```
 
-## Build Reactu pro Divi / fix node_modules
-- `make divi-build`
+## Divi
 
-- Pokud nemáte stažené node_modules - fix
-  - `cd src/Divi`
-  - (`nvm install 14`)
-  - `nvm use 14`
-  - `npm install`
-  - `cd node_modules/divi-scripts`
-  - `npm install --save-dev webpack@3.10.0`
-  - jít do souboru /fapi-member/src/Divi/node_modules/divi-scripts/scripts/utils/verifyPackageTree.js
-  - pod řádek 18 přidat `return;`
-  - `nvm use 22` Nebo jinou verzi, kterou používáte
+`make divi-build` používá webpack a Babel z administrace. Závislosti připraví
+`yarn --cwd app install --frozen-lockfile`. Divi 4 registruje rozšíření
+`fapi-member-divi` a vlastní typ pole `fapi_member_multi_select`. Divi 5
+načítá nastavení z `window.fapi_member_divi5`. Atributy `fm-action-field`
+a `fm-level-field` jsou součástí dříve uložených stránek. Jejich názvy
+zůstávají stejné při úpravách v Divi 4 i při načítání pro převod do Divi 5.
 
 ## Testovací akce
 
-Pokud ve `wp_options` nastavíte klíč `fapiIsDevelopment` na hodnotu `1`, pak se
+Pokud ve `wp_options` nastavíte klíč `fapi_member_is_development` na hodnotu `1`, pak se
 v menu pluginu objeví červená možnost Testovací akce, která umožní spustit obsah souboru `templates/test.php`,
 to je možné využít při vývoji na testování např. zakládání uživatelů, posílání mailů atd.
 
