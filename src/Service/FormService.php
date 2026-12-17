@@ -34,18 +34,16 @@ class FormService
 		mixed $default = null,
 	): mixed
 	{
-		switch ($method) {
-			case RequestMethodType::GET:
-				$values = $_GET;
-				break;
-			case RequestMethodType::POST:
-				$values = $_POST;
-				break;
-			default:
-				throw new RuntimeException('Not implemented method.');
+		$input = match ($method) {
+			RequestMethodType::GET => INPUT_GET,
+			RequestMethodType::POST => INPUT_POST,
+			default => throw new RuntimeException('Not implemented method.'),
+		};
+		$rawValue = filter_input($input, $key, FILTER_SANITIZE_FULL_SPECIAL_CHARS);
+		if ($rawValue === false) {
+			$rawValue = filter_input($input, $key, FILTER_SANITIZE_FULL_SPECIAL_CHARS, FILTER_REQUIRE_ARRAY);
 		}
-
-		$rawValue = (isset($values[$key])) ? $values[$key] : $default;
+		$rawValue ??= $default;
 
 		if ($rawValue === null && $sanitizer !== FormValueType::CHECKBOX) {
 			return null;
@@ -65,9 +63,10 @@ class FormService
 		$nonce = sprintf( 'fapi_member_%s_nonce', $hook );
 
 		if (!isset($_POST[$nonce])
-			|| !wp_verify_nonce($_POST[$nonce], $nonce)
+			|| !is_string($_POST[$nonce])
+			|| !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST[$nonce])), $nonce)
 		) {
-			wp_die(__('Zabezpečení formuláře neumožnilo zpracování, zkuste obnovit stránku a odeslat znovu.', 'fapi-member'));
+			wp_die(esc_html__('Zabezpečení formuláře neumožnilo zpracování, zkuste obnovit stránku a odeslat znovu.', 'fapi-member'));
 		}
 	}
 
@@ -76,7 +75,7 @@ class FormService
 		$this->verifyNonce($hook);
 
 		if (!current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			wp_die(__('Nemáte potřebná oprvánění.', 'fapi-member'));
+			wp_die(esc_html__('Nemáte potřebná oprávnění.', 'fapi-member'));
 		}
 	}
 

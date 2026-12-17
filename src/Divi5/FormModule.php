@@ -6,6 +6,7 @@ use ET\Builder\FrontEnd\Module\Style;
 use ET\Builder\Packages\Module\Module;
 use ET\Builder\Packages\Module\Options\Element\ElementClassnames;
 use ET\Builder\Packages\ModuleLibrary\ModuleRegistration;
+use FapiMember\Utils\FormEmbed;
 
 final class FormModule
 {
@@ -19,12 +20,12 @@ final class FormModule
 	public static function renderEmbed(array $attrs): string
 	{
 		// Form selection is not responsive; Divi's desktop base value also applies on mobile.
-		$path = $attrs['formPath']['innerContent']['desktop']['value'] ?? '';
-		if (!is_string($path) || !preg_match('/\A[a-zA-Z0-9_-]+\z/', $path)) {
+		$url = FormEmbed::getScriptUrl($attrs['formPath']['innerContent']['desktop']['value'] ?? null);
+		if ($url === null) {
 			return '';
 		}
 
-		return '<script type="text/javascript" src="' . esc_url('https://form.fapi.cz/script.php?id=' . rawurlencode($path)) . '"></script>';
+		return '<script type="text/javascript" src="' . esc_url($url) . '"></script>';
 	}
 
 	public static function render(array $attrs, string $content, $block, $elements): string

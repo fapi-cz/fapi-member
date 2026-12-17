@@ -2,10 +2,22 @@ class AlertService
 {
 	static alertsOpened = 0;
 
+	static rememberAlert(message, type) {
+		sessionStorage.setItem('fapi_member_alert_message', message);
+		sessionStorage.setItem('fapi_member_alert_type', type);
+	}
+
+	static showLastAlert() {
+		const message = sessionStorage.getItem('fapi_member_alert_message');
+		if (message !== null) {
+			this.showAlert(message, sessionStorage.getItem('fapi_member_alert_type'));
+		}
+	}
+
 	static async showAlert(message, type = 'error') {
 		let showDuration = 7;
-		let alert = document.querySelector('#alert');
-		let alertContent = document.querySelector('#alert-content');
+		const alert = document.getElementById('fapi-member-alert');
+		const alertContent = document.getElementById('fapi-member-alert-content');
 
 		if (this.alertsOpened > 0) {
 			this.close(alert);
@@ -33,15 +45,13 @@ class AlertService
 	static async close(alert) {
 		alert.className = alert.className.replace('alert-visible', 'alert-hidden');
 
-		if (sessionStorage.getItem('fmLastAlertMessage') !== null) {
-			sessionStorage.removeItem('fmLastAlertMessage');
-			sessionStorage.removeItem('fmLastAlertType');
-		}
+		sessionStorage.removeItem('fapi_member_alert_message');
+		sessionStorage.removeItem('fapi_member_alert_type');
 	}
 
 	static async open(alert, alertContent, message, type) {
 		this.alertsOpened += 1;
-		alertContent.innerHTML = message;
+		alertContent.textContent = message;
 		alert.className = 'alert-visible ' + type;
 	}
 

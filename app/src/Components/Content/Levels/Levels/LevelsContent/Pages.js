@@ -13,26 +13,12 @@ function Pages({level}) {
   const [paginatorPage, setPaginatorPage] = useState(1);
   const [paginatorItemsPerPage, setPaginatorItemsPerPage] = useState(25);
   const [filteredPages, setFilteredPages] = useState(null);
-  const [displayedPageIds, setDisplayedPageIds] = useState(null);
   const [loadPages, setLoadPages] = useState(true);
 
   useEffect(() => {
     setLevelPageIds(null);
     setLoadPages(true);
   }, [level.id])
-
-    useEffect(() => {
-        if (filteredPages === null) {
-            return;
-        }
-
-        setDisplayedPageIds(
-            filteredPages.slice(
-                paginatorPage * paginatorItemsPerPage - paginatorItemsPerPage,
-                paginatorPage * paginatorItemsPerPage,
-            ).map(page => page.id)
-        )
-    }, [paginatorPage, paginatorItemsPerPage, filteredPages]);
 
   useEffect(() => {
     const reloadPages = async () => {
@@ -60,15 +46,7 @@ function Pages({level}) {
     event.preventDefault();
     const form = event.target;
     const selectedCheckboxes = form.querySelectorAll('.page-selected:checked');
-    const pageIds = Array.from(selectedCheckboxes).map((checkbox) => {
-      var id = checkbox.id.split('_')[1]
-
-      if (isNaN(parseInt(id))) {
-        return id;
-      }
-
-      return parseInt(id);
-    });
+    const pageIds = Array.from(selectedCheckboxes, checkbox => JSON.parse(checkbox.value));
 
     await pageClient.updatePagesForLevel(level.id, pageIds)
     setLoadPages(true);
@@ -77,6 +55,27 @@ function Pages({level}) {
   if (pages === null || levelPageIds === null) {
     return (<Loading/>)
   } else {
+    const displayedPageIds = filteredPages.slice(
+        (paginatorPage - 1) * paginatorItemsPerPage,
+        paginatorPage * paginatorItemsPerPage,
+    ).map(page => page.id);
+
+    const filteredPageIds = new Set(filteredPages.map(page => page.id));
+    const orderedPages = filteredPages.concat(pages.filter(page => !filteredPageIds.has(page.id)));
+
+    const renderPage = (page) => {
+      const checkboxId = `page_${typeof page.id}_${page.id}_selected`;
+      return (
+          <PageItem
+              key={checkboxId}
+              checkboxId={checkboxId}
+              page={page}
+              assigned={levelPageIds.includes(page.id)}
+              hidden={!displayedPageIds.includes(page.id)}
+          />
+      );
+    };
+
     return (
         <form className="levels-content levels-pages" onSubmit={handleUpdatePages}>
           <PagesFilter
@@ -98,24 +97,7 @@ function Pages({level}) {
                 </tr>
             </thead>
             <tbody>
-                {filteredPages.map(page => (
-                    <PageItem
-                      key={page.id}
-                      page={page}
-                      assigned={levelPageIds.includes(page.id)}
-                      hidden={!displayedPageIds.includes(page.id)}
-                    />
-                ))}
-                {pages.filter(item => !filteredPages.includes(item)).map(page => {
-                    return (
-                        <PageItem
-                            key={page.id}
-                            page={page}
-                            assigned={levelPageIds.includes(page.id)}
-                            hidden={true}
-                        />
-                    );
-                })}
+                {orderedPages.map(renderPage)}
             </tbody>
           </table>
             {filteredPages.length === 0

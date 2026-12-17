@@ -6,6 +6,8 @@ use FapiMember\Library\SmartEmailing\Types\Enum;
 
 class ScheduleKey extends Enum
 {
-	const LEVEL_UNLOCK = 'scheduled_level_unlock_update';
+	const LEVEL_UNLOCK = 'fapi_member_level_unlock_update';
+
+	public const LEGACY_LEVEL_UNLOCK = 'scheduled_level_unlock_update';
 
 }

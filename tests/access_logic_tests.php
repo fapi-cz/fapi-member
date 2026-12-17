@@ -2,6 +2,7 @@
 
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Api\V2\Endpoints\MembershipsController;
+use FapiMember\Container\Container;
 use FapiMember\Model\Enums\Format;
 use FapiMember\Model\MemberLevel;
 use FapiMember\Model\Membership;
@@ -133,18 +134,19 @@ if (!function_exists('get_option')) {
 	}
 }
 
-if (!function_exists('__')) {
-	function __(string $text, string|null $domain = null): string
+if (!function_exists('esc_html__')) {
+	function esc_html__(string $text, string|null $domain = null): string
 	{
-		return $text;
+		return htmlspecialchars($text);
 	}
 }
 
-if (!function_exists('wp_redirect')) {
-	function wp_redirect(string $url): void
+if (!function_exists('wp_safe_redirect')) {
+	function wp_safe_redirect(string $url): bool
 	{
 		global $redirectUrl;
 		$redirectUrl = $url;
+		return false;
 	}
 }
 
@@ -452,7 +454,7 @@ assertSameValue(
 	'Only started, unexpired memberships for existing levels may grant access.',
 );
 
-$membershipRepository = $repository;
+Container::set(MembershipRepository::class, $repository);
 assertSameValue(true, DisplayHelper::shouldContentBeRendered(true, [1], 7), 'Active membership must render protected content.');
 assertSameValue(false, DisplayHelper::shouldContentBeRendered(true, [2], 7), 'Future membership must not render protected content.');
 assertSameValue(false, DisplayHelper::shouldContentBeRendered(true, [3], 7), 'Expired membership must not render protected content.');
@@ -514,6 +516,7 @@ $capturingService = new CapturingMembershipService();
 $controller = createUnlockController($unlockRepository, $capturingService);
 $controller->unlockLevelForLoggedInUser(new WP_REST_Request(['level_id' => 20, 'page_id' => 123]));
 
+assertSameValue('https://example.test/?page_id=123', $redirectUrl, 'Button unlock must redirect to the selected page.');
 assertSameValue(false, $capturingService->savedMembership?->isUnlimited(), 'Button-unlocked level must inherit a limited parent term.');
 assertSameValue(
 	$limitedParentUntil->format(Format::DATE_TIME),

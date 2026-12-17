@@ -2,19 +2,14 @@ import React, {useEffect} from 'react';
 import AlertService from "Services/AlertService";
 
 function Alert() {
-	const alertMessage = sessionStorage.getItem('fmLastAlertMessage');
-    const alertType = sessionStorage.getItem('fmLastAlertType');
-
 	useEffect(() => {
-		if (alertMessage !== null) {
-			AlertService.showAlert(alertMessage, alertType);
-		}
+		AlertService.showLastAlert();
 	}, []);
 
 	return (
-		<div id="alert">
+		<div id="fapi-member-alert">
 			<div>
-				<strong>Chyba: </strong><span id="alert-content"></span>
+				<strong>Chyba: </strong><span id="fapi-member-alert-content"></span>
 			</div>
 		</div>
 	);

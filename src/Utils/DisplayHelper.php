@@ -2,6 +2,9 @@
 
 namespace FapiMember\Utils;
 
+use FapiMember\Container\Container;
+use FapiMember\Repository\MembershipRepository;
+
 final class DisplayHelper
 {
 
@@ -41,8 +44,7 @@ final class DisplayHelper
 		$hasMemberSectionOrLevel = (bool) $hasSectionOrLevel;
 		$userId = isset($wpUserId) && $wpUserId ? $wpUserId : get_current_user_id();
 
-		global $membershipRepository;
-		$memberships = $membershipRepository->getActiveByUserId($userId, true);
+		$memberships = Container::get(MembershipRepository::class)->getActiveByUserId($userId, true);
 
 		if ($hasMemberSectionOrLevel === true) {
 			foreach ($memberships as $membership) {

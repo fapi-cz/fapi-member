@@ -1,6 +1,6 @@
 <?php
 
-namespace FapiMemberOld;
+namespace FapiMember;
 
 // if uninstall.php is not called by WordPress, die
 use FapiMember\Model\Enums\Keys\MetaKey;
@@ -10,33 +10,33 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 	die;
 }
 
-require __DIR__ . '/fapi-member.php';
+require_once __DIR__ . '/vendor/autoload.php';
 
-$options = [
+foreach ([
 	OptionKey::API_CHECKED,
 	OptionKey::SETTINGS,
+	OptionKey::POST_TYPES,
 	OptionKey::API_USER,
 	OptionKey::API_KEY,
 	OptionKey::API_CREDENTIALS,
-];
-
-foreach ($options as $o) {
-	delete_option($o);
+	OptionKey::TOKEN,
+	OptionKey::LEGACY_OPTIONS_MIGRATED,
+] as $fapiMemberOption) {
+	LegacyStorage::deleteOption($fapiMemberOption);
 }
 
-// unregistering taxonomy does not remote its terms and their meta
-$terms = get_terms(['taxonomy' => 'fapi_levels', 'hide_empty' => false,]);
-foreach ($terms as $term) {
-	wp_delete_term($term->term_id, 'fapi_levels');
+if (!taxonomy_exists('fapi_levels')) {
+	Bootstrap::registerLevelsTaxonomy();
+}
+
+$fapiMemberTerms = get_terms(['taxonomy' => 'fapi_levels', 'hide_empty' => false]);
+if (!is_wp_error($fapiMemberTerms)) {
+	foreach ($fapiMemberTerms as $fapiMemberTerm) {
+		wp_delete_term($fapiMemberTerm->term_id, 'fapi_levels');
+	}
 }
 unregister_taxonomy('fapi_levels');
 
-$users = get_users();
-$metaKeys = [
-	MetaKey::MEMBERSHIP,
-	MetaKey::MEMBERSHIP_HISTORY,
-];
-
-foreach ($metaKeys as $k) {
-	delete_metadata('user', 0, $k, '', true);
+foreach ([MetaKey::MEMBERSHIP, MetaKey::MEMBERSHIP_HISTORY] as $fapiMemberMetaKey) {
+	delete_metadata('user', 0, $fapiMemberMetaKey, '', true);
 }

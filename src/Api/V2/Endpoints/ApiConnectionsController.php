@@ -26,13 +26,14 @@ class ApiConnectionsController
 
 	public function list(): array
 	{
+		$this->apiController->checkOptionsAvailable();
 		$clients = $this->apiService->getApiClients();
 		$connectionsData = [];
 
 		foreach ($clients as $client) {
 			$connection = $client->getConnection();
 
-			if ($connection->getApiKey() === null || $connection->getApiKey() === null) {
+			if ($connection === null || $connection->getApiUser() === null || $connection->getApiKey() === null) {
 				continue;
 			}
 
@@ -55,19 +56,25 @@ class ApiConnectionsController
 		return $this->apiService->getCredentialsStatuses();
 	}
 
-	public function create(array $body): void
+	public function create(array $body): array
 	{
+		$this->apiController->checkOptionsAvailable();
 		$apiUser = $this->apiController->extractParamOrNull($body, 'api_user', StringType::class);
 		$apiKey = $this->apiController->extractParamOrNull($body, 'api_key', StringType::class);
 
-		if ( $apiKey === null || $apiUser === null ) {
+		if ($apiKey === null || $apiUser === null || !is_email($apiUser)
+			|| sanitize_email($apiUser) !== $apiUser || sanitize_text_field($apiKey) !== $apiKey
+		) {
 			$this->apiController->callbackError([], Alert::API_FORM_EMPTY);
 		}
 
 		update_option(OptionKey::API_USER, $apiUser);
 		update_option(OptionKey::API_KEY, $apiKey);
 
-		$credentials = json_decode(get_option(OptionKey::API_CREDENTIALS));
+		$credentials = json_decode(get_option(OptionKey::API_CREDENTIALS, ''), true);
+		if (!is_array($credentials)) {
+			$credentials = [];
+		}
 
 		if (wp_list_filter( $credentials, ['username' => $apiUser])
 		   && wp_list_filter($credentials, ['token' => $apiKey])
@@ -98,7 +105,7 @@ class ApiConnectionsController
 		}
 
 		if ($credentialsValid) {
-			$this->apiController->callbackResponse([], Alert::API_FORM_SUCCESS);
+			return $this->apiController->callbackResponse([], Alert::API_FORM_SUCCESS);
 		} else {
 			array_pop($credentials);
 			update_option(OptionKey::API_CREDENTIALS, json_encode($credentials));
@@ -112,9 +119,10 @@ class ApiConnectionsController
 	}
 
 
-	public function remove(WP_REST_Request $request): void
+	public function remove(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
+		$this->apiController->checkOptionsAvailable();
 		$body = json_decode($request->get_body(), true);
 
 		$apiKey = $this->apiController->extractParam($body, 'api_key', StringType::class);
@@ -128,7 +136,7 @@ class ApiConnectionsController
 			]);
 		}
 
-		$this->apiController->callbackResponse([], Alert::API_FORM_CREDENTIALS_REMOVED);
+		return $this->apiController->callbackResponse([], Alert::API_FORM_CREDENTIALS_REMOVED);
 	}
 
 }

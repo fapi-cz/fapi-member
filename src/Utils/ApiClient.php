@@ -23,6 +23,10 @@ class ApiClient
 
 	public function retryRequest($remoteUrl, $bodyData = null, $retries = 3): WP_Error|bool|array
 	{
+		if (!$this->connection?->getApiUser() || !$this->connection->getApiKey()) {
+			return false;
+		}
+
 		$requestData = [
 			'method'             => 'GET',
 			'headers'            => $this->getHeaders(),

@@ -88,10 +88,10 @@ final class FapiMemberDivi5
 		}
 
 		$name = 'fapi-member-divi5';
-		$src = FAPI_MEMBER_PLUGIN_URL . 'src/Divi5/builder.js';
+		$src = add_query_arg('build', filemtime(__DIR__ . '/builder.js'), FAPI_MEMBER_PLUGIN_URL . 'src/Divi5/builder.js');
 		$deps = ['divi-module-library', 'divi-module', 'divi-field-library', 'divi-vendor-wp-hooks'];
 		wp_register_script($name, $src, $deps, FAPI_MEMBER_PLUGIN_VERSION, false);
-		wp_localize_script($name, 'fapiMemberDivi5', $this->getEditorData());
+		wp_localize_script($name, 'fapi_member_divi5', $this->getEditorData());
 		PackageBuildManager::register_package_build([
 			'name' => $name,
 			'version' => FAPI_MEMBER_PLUGIN_VERSION,

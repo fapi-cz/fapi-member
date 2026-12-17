@@ -3,7 +3,7 @@ import Checkbox from "Components/Elements/Checkbox";
 import check from 'Images/check.svg';
 import cross from 'Images/cross.svg';
 
-function PageItem({page, assigned, hidden}) {
+function PageItem({page, checkboxId, assigned, hidden}) {
     const typeLabels = {
         post: 'Příspěvek',
         page: 'Stránka',
@@ -13,12 +13,12 @@ function PageItem({page, assigned, hidden}) {
     return (
         <tr
            className="page-item"
-           key={page.id}
            style={{display: hidden ? 'none' : 'table-row'}}
         >
             <td>
                 <Checkbox
-                    id={'page_' + page.id + '_selected'}
+                    id={checkboxId}
+                    value={JSON.stringify(page.id)}
                     className='page-selected'
                     checked={assigned}
                 />
@@ -26,7 +26,7 @@ function PageItem({page, assigned, hidden}) {
             <td>
                 <label
                     className="clickable-option"
-                    htmlFor={'page_' + page.id + '_selected'}
+                    htmlFor={checkboxId}
                 >
                     {page.title}
                 </label>

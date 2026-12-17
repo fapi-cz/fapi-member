@@ -13,7 +13,11 @@
  * @package           fapi-member
  */
 
-function create_block_fapi_member_block_init() {
+if (!defined('ABSPATH')) {
+	exit;
+}
+
+function fapi_member_register_blocks() {
 
 	$blocks = array(
 		'block-extender/',
@@ -24,9 +28,9 @@ function create_block_fapi_member_block_init() {
 		register_block_type( __DIR__ . '/includes/block-editor/blocks/' . $block );
 	}
 }
-add_action( 'init', 'create_block_fapi_member_block_init' );
+add_action('init', 'fapi_member_register_blocks');
 
-function register_fapi_category( $categories ) {
+function fapi_member_register_category( $categories ) {
 
 	$categories[] = array(
 		'slug'  => 'fapi',
@@ -36,8 +40,4 @@ function register_fapi_category( $categories ) {
 	return $categories;
 }
 
-if ( version_compare( get_bloginfo( 'version' ), '5.8', '>=' ) ) {
-	add_filter( 'block_categories_all', 'register_fapi_category' );
-} else {
-	add_filter( 'block_categories', 'register_fapi_category' );
-}
+add_filter('block_categories_all', 'fapi_member_register_category');

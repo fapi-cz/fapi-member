@@ -80,7 +80,7 @@ class SectionsController
 		return $section->toArray();
 	}
 
-	public function delete(int $id): void
+	public function delete(int $id): array
 	{
 		try {
 			$this->levelRepository->remove($id);
@@ -92,15 +92,15 @@ class SectionsController
 		}
 
 
-		$this->apiController->callbackResponse([], Alert::REMOVE_LEVEL_SUCCESSFUL);
+		return $this->apiController->callbackResponse([], Alert::REMOVE_LEVEL_SUCCESSFUL);
 	}
 
-	public function create(array $data): void
+	public function create(array $data): array
 	{
 		$name = $this->apiController->extractParamOrNull($data, 'name', StringType::class);
 		$parentId = StringType::extractOrNull($data, 'parent_id');
 
-		if (trim($name) === '' || $name === null) {
+		if ($name === null || trim($name) === '') {
 			$this->apiController->callbackError([], Alert::SECTION_NAME_EMPTY);
 		}
 
@@ -114,7 +114,7 @@ class SectionsController
 		}
 
 		if ($levelId !== null) {
-			$this->apiController->callbackSuccess(
+			return $this->apiController->callbackSuccess(
 				['id' => $levelId, 'name' => trim($name)]
 			);
 		}
@@ -122,7 +122,7 @@ class SectionsController
 		$this->apiController->callbackError([], Alert::LEVEL_ALREADY_EXISTS);
 	}
 
-	public function update(int $id, array $data): void
+	public function update(int $id, array $data): array
 	{
 
 		try {
@@ -134,10 +134,10 @@ class SectionsController
 			]);
 		}
 
-		$this->apiController->callbackSuccess();
+		return $this->apiController->callbackSuccess();
 	}
 
-	public function reorder(WP_REST_Request $request): void
+	public function reorder(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -155,7 +155,7 @@ class SectionsController
 		$success = $this->levelOrderService->reorder($levelId, $direction);
 
 		if ($success) {
-			$this->apiController->callbackSuccess();
+			return $this->apiController->callbackSuccess();
 		}
 
 		$this->apiController->callbackError([], Alert::REORDER_FAILED);
@@ -178,7 +178,7 @@ class SectionsController
 		];
 	}
 
-	public function updateUnlocking(WP_REST_Request $request): void
+	public function updateUnlocking(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -199,7 +199,7 @@ class SectionsController
 			$this->apiController->invalidParameterError('unlocking');
 		}
 
-		$this->apiController->callbackSettingsSaved();
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 }

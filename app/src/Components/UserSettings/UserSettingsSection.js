@@ -7,12 +7,10 @@ import DateTimeHelper from "Helpers/DateTimeHelper";
 function UserSettingsSection({section, membership, levelItems, userId, showCheckbox = true}) {
 
 	const [checked, setChecked] = useState(membership !== null);
-	const [registrationDate, setRegistrationDate] = useState(null);
-	const newMembership = {
-		registered: DateTimeHelper.getCurrentDateTime(),
-		until: null,
-		isUnlimited: true,
-	}
+	const [registrationDate, setRegistrationDate] = useState(
+		() => membership?.registered?.getDate() ?? DateTimeHelper.getCurrentDateTime().getDate(),
+	);
+
     return (
 		<div className='user-section'>
 			<div className='user-section-settings'>

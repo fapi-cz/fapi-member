@@ -122,6 +122,10 @@ class MembershipRepository extends Repository
 	public function saveAll(int $userId, array $memberships): void
 	{
 		$oldMemberships = $this->getAllByUserId($userId);
+		if ($oldMemberships === [] && $memberships === []) {
+			return;
+		}
+
 		$meta = [];
 
 		foreach ($memberships as $membership) {

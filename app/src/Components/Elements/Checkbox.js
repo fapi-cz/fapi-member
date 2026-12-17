@@ -1,6 +1,6 @@
 import React from "react";
 
-function Checkbox({id, className, checked, small = false, onClick = () => {}, hidden = false}) {
+function Checkbox({id, className, checked, value = 'on', small = false, onClick = () => {}, hidden = false}) {
 
     return (
         <div className="fm-checkbox" style={{visibility: (hidden ? 'hidden' : 'visible')}}>
@@ -9,6 +9,7 @@ function Checkbox({id, className, checked, small = false, onClick = () => {}, hi
               name={id}
               className={'fm-checkbox-input ' + className}
               type="checkbox"
+              value={value}
               aria-hidden="true"
               defaultChecked={checked}
               onClick={onClick}

@@ -46,12 +46,12 @@ class ElementService
 
     public function addMenuPage(): void
 	{
-        echo '<div class="wrap"><div id="fm-settings"></div></div>';
+		echo '<div class="wrap"><div id="fapi-member-settings"></div></div>';
     }
 
 	public function addUserMenuPage(): void
 	{
-        echo '<div class="wrap"><div id="fm-user-settings"></div></div>';
+		echo '<div class="wrap"><div id="fapi-member-user-settings"></div></div>';
     }
 
 	public function addMetaBoxes(): void
@@ -62,8 +62,9 @@ class ElementService
 			'fapi_member_meta_box_id',
 			'FAPI Member',
 			function (WP_Post $post) {
-				echo '<p>' . __( 'Přiřazené sekce a úrovně', 'fapi-member' ) . '</p>';
-				echo '<input name="' . PostValue::SECTIONS . '[]" checked="checked" type="checkbox" value="-1" style="display: none !important;">';
+				wp_nonce_field('fapi_member_sections_' . $post->ID, 'fapi_member_sections_nonce');
+				echo '<p>' . esc_html__('Přiřazené sekce a úrovně', 'fapi-member') . '</p>';
+				echo '<input name="' . esc_attr(PostValue::SECTIONS) . '[]" type="hidden" value="-1">';
 
 				$levels = $this->levelRepository->getAllAsLevels();
 				$sections = $this->levelRepository->getAllSections();
@@ -76,71 +77,85 @@ class ElementService
 				}
 
 				foreach ($sections as $section) {
-						echo '<p>';
-						echo $this->renderCheckbox($section, $levelsForThisPage);
+					echo '<p>';
+					$this->renderCheckbox($section, $levelsForThisPage);
 
-						foreach ($section->getLevels() as $level) {
-								echo '<span style="margin: 15px;"></span>' . $this->renderCheckbox( $level, $levelsForThisPage);
-						}
-
-						echo '</p>';
+					foreach ($section->getLevels() as $level) {
+						echo '<span style="margin: 15px;"></span>';
+						$this->renderCheckbox($level, $levelsForThisPage);
 					}
+
+					echo '</p>';
+				}
+
+				echo '<input name="fapi_member_sections_complete" type="hidden" value="1">';
 			},
 			$screens,
 			'side'
 		);
 	}
 
-	public function savePostMetadata(mixed $postId): void
+	public function savePostMetadata(int $postId): void
 	{
-		$newLevelIds = null;
-
-		if (isset($_POST[PostValue::SECTIONS])) {
-			$newLevelIds = $_POST[PostValue::SECTIONS];
-		}
-
-		if ($newLevelIds === null) {
+		if (!isset($_POST['fapi_member_sections_nonce'], $_POST[PostValue::SECTIONS], $_POST['fapi_member_sections_complete'])
+			|| !is_string($_POST['fapi_member_sections_nonce'])
+			|| !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['fapi_member_sections_nonce'])), 'fapi_member_sections_' . $postId)
+			|| $_POST['fapi_member_sections_complete'] !== '1'
+			|| !current_user_can('edit_post', $postId)
+			|| (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE)
+			|| wp_is_post_revision($postId)
+			|| wp_is_post_autosave($postId)
+			|| !in_array(get_post_type($postId), PostTypeHelper::getSupportedPostTypes(), true)
+			|| !is_array($_POST[PostValue::SECTIONS])
+		) {
 			return;
 		}
 
-		$newLevelIds = array_map(function($levelId) {return (int) $levelId;}, $newLevelIds);
+		$selection = array_map('sanitize_text_field', wp_unslash($_POST[PostValue::SECTIONS]));
+		if (array_shift($selection) !== '-1') {
+			return;
+		}
 
-		$levels = $this->levelRepository->getAllAsLevels();
+		$levelIds = $this->levelRepository->getAllAsLevelIds();
+		$selected = [];
+		foreach ($selection as $value) {
+			if (!is_string($value) || !preg_match('/\A[1-9][0-9]*\z/', $value) || !in_array((int) $value, $levelIds, true)) {
+				return;
+			}
+			$selected[(int) $value] = true;
+		}
 
-		foreach ($levels as $level) {
-			$pageIds = $this->pageRepository->getLockedPageIdsByLevelId($level->getId());
-
-			if (in_array($level->getId(), $newLevelIds, true)) {
-				$pageIds[] = (int) $postId;
+		foreach ($levelIds as $levelId) {
+			$pageIds = $this->pageRepository->getPageIdsByLevelId($levelId);
+			$key = array_search($postId, $pageIds, true);
+			if (isset($selected[$levelId]) && $key === false) {
+				$pageIds[] = $postId;
+			} elseif (!isset($selected[$levelId]) && $key !== false) {
+				unset($pageIds[$key]);
 			} else {
-				foreach ($pageIds as $key => $levelPostId) {
-					if ($levelPostId !== $postId) {
-						continue;
-					}
-
-					unset($pageIds[$key]);
-				}
+				continue;
 			}
 
-			$this->pageRepository->updatePagesForLevel($level->getId(), $pageIds);
+			$this->pageRepository->updatePagesForLevel($levelId, $pageIds);
 		}
 	}
 
 	public function hideAdminBar($original) {
 		$user = $this->userRepository->getCurrentUser();
 
-		if ($user !== null && in_array('member', $user->getRoles(), true)) {
+		if ($user?->isMember()) {
 			return false;
 		}
 
 		return $original;
 	}
 
-	public static function renderCheckbox(MemberSection|MemberLevel $level, array $levelsForThisPage): string
+	private function renderCheckbox(MemberSection|MemberLevel $level, array $levelsForThisPage): void
 	{
 		$isAssigned = in_array($level->getId(), $levelsForThisPage, true);
 
-		return '<input name="' . PostValue::SECTIONS . '[]" ' . ($isAssigned ? 'checked="checked"' : '' ) . 'type="checkbox" value="' . $level->getId(). '">' . $level->getName() . '<br>';
+		echo '<input name="' . esc_attr(PostValue::SECTIONS) . '[]" ' . checked($isAssigned, true, false)
+			. ' type="checkbox" value="' . esc_attr((string) $level->getId()) . '">' . esc_html($level->getName()) . '<br>';
 	}
 
     public function addUserColumn($columns)
@@ -163,7 +178,7 @@ class ElementService
     {
         if ('fapi_member_edit' == $columnName) {
             $editUrl = admin_url('admin.php?page=fapi-member-settings&fm-page=members&member=' . $userId);
-            return '<a href="' . esc_url($editUrl) . '">' . __('Upravit ve FAPI Member', 'fapi-member') . '</a>';
+            return '<a href="' . esc_url($editUrl) . '">' . esc_html__('Upravit ve FAPI Member', 'fapi-member') . '</a>';
         }
 
         return $value;
@@ -177,9 +192,9 @@ class ElementService
 
         $editUrl = admin_url('admin.php?page=fapi-member-settings&fm-page=members&member=' . $user->ID);
 
-        echo '<h2>' . __('FAPI Member', 'fapi-member') . '</h2>';
-        echo '<table class="form-table"><tr><th>'.__('Nastavení členských sekcí').'</th><td>';
-        echo '<a href="' . esc_url($editUrl) . '" class="button button-secondary">' . __('Upravit ve FAPI Member', 'fapi-member') . '</a>';
+        echo '<h2>' . esc_html__('FAPI Member', 'fapi-member') . '</h2>';
+        echo '<table class="form-table"><tr><th>' . esc_html__('Nastavení členských sekcí', 'fapi-member') . '</th><td>';
+        echo '<a href="' . esc_url($editUrl) . '" class="button button-secondary">' . esc_html__('Upravit ve FAPI Member', 'fapi-member') . '</a>';
         echo '</td></tr></table>';
     }
 

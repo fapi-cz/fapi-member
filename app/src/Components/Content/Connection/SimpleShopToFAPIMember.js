@@ -6,6 +6,7 @@ import Loading from 'Components/Elements/Loading';
 import MemberSectionClient from 'Clients/MemberSectionClient';
 import MembershipClient from 'Clients/MembershipClient';
 import PageClient from 'Clients/PageClient';
+import AlertService from 'Services/AlertService';
 
 const membershipResults = {
     created: 'Přeneseno',
@@ -31,9 +32,9 @@ function SimpleShopToFAPIMember() {
 
     useEffect(() => {
         const fetchInitialData = async () => {
-            const sourceSections = window.ssSections;
+            const sourceSections = window.fapi_member_admin.simpleShop.sections;
             setSsSections(sourceSections);
-            setPagesGroups(window.ssPagesGroups);
+            setPagesGroups(window.fapi_member_admin.simpleShop.pages);
 
             const updatedSections = await memberSectionClient.getAll();
             setSelectedSections(Object.fromEntries(sourceSections.map((sourceSection) => {
@@ -138,8 +139,7 @@ function SimpleShopToFAPIMember() {
     };
 
     const handleStartMigration = async () => {
-        sessionStorage.setItem('fmLastAlertMessage', 'Migrace spuštěná');
-        sessionStorage.setItem('fmLastAlertType', 'success');
+        AlertService.rememberAlert('Migrace spuštěná', 'success');
         setMigrating(true);
         setHistory([{description: 'Začátek migrace! Tuto stránku nezavírejte dokud migrace neskončí.'}]);
 

@@ -87,7 +87,7 @@ class EmailService
 			);
 		}
 
-		if (!FapiMemberPlugin::isDevelopment()) {
+		if (!FapiMemberPlugin::isDevelopment() || wp_get_environment_type() !== 'local') {
 			if (
 				!isset($data['time'], $data['security']) ||
 				!is_string($data['security']) ||
@@ -167,7 +167,7 @@ class EmailService
 			);
 		}
 
-		if (!FapiMemberPlugin::isDevelopment() &&
+		if ((!FapiMemberPlugin::isDevelopment() || wp_get_environment_type() !== 'local') &&
 			!SecurityValidator::isInvoiceSecurityValid($invoice, $data['time'], $data['security'])
 		) {
 			$this->apiController->callbackError(

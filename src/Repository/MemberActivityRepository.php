@@ -8,47 +8,42 @@ use DateTimeImmutable;
 use FapiMember\Model\Enums\Format;
 use FapiMember\Model\MembershipChange;
 use FapiMember\Utils\DateTimeHelper;
-use wpdb;
 
-class MemberActivityRepository extends Repository
+class MemberActivityRepository extends StatisticsRepository
 {
-	private wpdb $wpdb;
-	private string $tableName;
-
 	public function __construct()
 	{
-		require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-		global $wpdb;
-
-		$this->wpdb = $wpdb;
-		$this->tableName = $this->wpdb->prefix . 'fm_member_activity';
-	}
-
-	public function tableExists(): bool
-	{
-		return $this->wpdb->get_var("SHOW TABLES LIKE '$this->tableName'") == $this->tableName;
+		parent::__construct('fm_member_activity', 'fapi_member_activity');
 	}
 
 	public function createTableIfNeeded(): void
 	{
-    	$charset_collate = $this->wpdb->get_charset_collate();
+		if ($this->tableName === null) {
+			return;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$charsetCollate = $this->wpdb->get_charset_collate();
 
 		$sql = "
-			CREATE TABLE IF NOT EXISTS $this->tableName (
+			CREATE TABLE $this->tableName (
 				id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 				user_id BIGINT(20) UNSIGNED NOT NULL,
 				timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-				PRIMARY KEY (id),
-				INDEX idx_user_id (user_id),
-				INDEX idx_timestamp (timestamp)
-			);
-		) $charset_collate;";
+				PRIMARY KEY  (id),
+				KEY idx_user_id (user_id),
+				KEY idx_timestamp (timestamp)
+			) $charsetCollate;";
 
-    	dbDelta($sql);
+		dbDelta($sql);
 	}
 
 	public function addActivity(int $userId): void
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$this->wpdb->insert(
 			$this->tableName,
 			[
@@ -60,6 +55,10 @@ class MemberActivityRepository extends Repository
 
 	public function updateActivity(int $userId): void
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$sql = $this->wpdb->prepare("
 			UPDATE $this->tableName 
      		SET timestamp = %s 
@@ -76,6 +75,10 @@ class MemberActivityRepository extends Repository
 	/** @return array<MembershipChange>*/
 	public function findLastActivity(int $userId): DateTimeImmutable|null
 	{
+		if ($this->tableName === null) {
+			return null;
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName
 			WHERE user_id = %d
@@ -94,6 +97,10 @@ class MemberActivityRepository extends Repository
 
 	public function getOneForPeriod(int $userId, DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo)
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName
 			WHERE user_id = %d
@@ -116,6 +123,10 @@ class MemberActivityRepository extends Repository
 
 	public function getAllForPeriod(DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo)
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName
 			WHERE timestamp >= %s
@@ -158,6 +169,10 @@ class MemberActivityRepository extends Repository
 
 	public function getAll()
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName;
 		");
@@ -169,6 +184,10 @@ class MemberActivityRepository extends Repository
 
 	public function dropTable()
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$sql = "DROP TABLE IF EXISTS $this->tableName";
 
 		$this->wpdb->query($sql);

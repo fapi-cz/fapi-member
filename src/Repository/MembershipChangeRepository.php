@@ -8,35 +8,28 @@ use DateTimeImmutable;
 use FapiMember\Container\Container;
 use FapiMember\Model\Enums\Format;
 use FapiMember\Model\MembershipChange;
-use wpdb;
 
-class MembershipChangeRepository extends Repository
+class MembershipChangeRepository extends StatisticsRepository
 {
-	private wpdb $wpdb;
-	private string $tableName;
 	private LevelRepository $levelRepository;
 
 	public function __construct()
 	{
-		require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-		global $wpdb;
-
-		$this->wpdb = $wpdb;
-		$this->tableName = $this->wpdb->prefix . 'fm_membership_changes';
+		parent::__construct('fm_membership_changes', 'fapi_membership_changes');
 		$this->levelRepository = Container::get(LevelRepository::class);
-	}
-
-	public function tableExists(): bool
-	{
-		return $this->wpdb->get_var("SHOW TABLES LIKE '$this->tableName'") == $this->tableName;
 	}
 
 	public function createTableIfNeeded(): void
 	{
-    	$charset_collate = $this->wpdb->get_charset_collate();
+		if ($this->tableName === null) {
+			return;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$charsetCollate = $this->wpdb->get_charset_collate();
 
 		$sql = "
-			CREATE TABLE IF NOT EXISTS $this->tableName (
+			CREATE TABLE $this->tableName (
 				id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 				user_id BIGINT(20) UNSIGNED NOT NULL,
 				level_id BIGINT(20) UNSIGNED NOT NULL,
@@ -44,18 +37,21 @@ class MembershipChangeRepository extends Repository
 				registered TIMESTAMP NULL,
 				until TIMESTAMP NULL,
 				type VARCHAR(100) NOT NULL,
-				PRIMARY KEY (id),
-				INDEX idx_user_id (user_id),
-				INDEX idx_level_id (level_id),
-				INDEX idx_timestamp (timestamp)
-			);
-		) $charset_collate;";
+				PRIMARY KEY  (id),
+				KEY idx_user_id (user_id),
+				KEY idx_level_id (level_id),
+				KEY idx_timestamp (timestamp)
+			) $charsetCollate;";
 
-    	dbDelta($sql);
+		dbDelta($sql);
 	}
 
 	public function addChange(MembershipChange $membershipChange): void
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$this->wpdb->insert(
 			$this->tableName,
 			$membershipChange->toArray(),
@@ -65,6 +61,10 @@ class MembershipChangeRepository extends Repository
 	/** @return array<MembershipChange>*/
 	public function getForUser(int $userId): array
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName
 			WHERE user_id = %d
@@ -79,6 +79,10 @@ class MembershipChangeRepository extends Repository
 	/** @return array<MembershipChange> */
 	public function getForLevels(array $levelIds): array
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$ids = implode(',', array_map('intval', array_column($levelIds, 'id')));
 
 		$query = $this->wpdb->prepare("
@@ -94,6 +98,10 @@ class MembershipChangeRepository extends Repository
 
 	public function findLastChange(int $userId, int $levelId, DateTimeImmutable $date): MembershipChange|null
 	{
+		if ($this->tableName === null) {
+			return null;
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName
 			WHERE user_id = %d
@@ -115,6 +123,10 @@ class MembershipChangeRepository extends Repository
 	/** @return array<MembershipChange> */
 	public function getLastChangesForLevels(array $levelIds, DateTimeImmutable $timestamp): array
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		if ($levelIds === []) {
 			$levelIds = $this->levelRepository->getAllAsLevelIds();
 		}
@@ -155,6 +167,10 @@ class MembershipChangeRepository extends Repository
 		array $levelIds,
 	): array
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		if ($levelIds === []) {
 			$levelIds = $this->levelRepository->getAllAsLevelIds();
 		}
@@ -213,6 +229,10 @@ class MembershipChangeRepository extends Repository
 
 	public function getAll()
 	{
+		if ($this->tableName === null) {
+			return [];
+		}
+
 		$query = $this->wpdb->prepare("
 			SELECT * FROM $this->tableName;
 		");
@@ -224,6 +244,10 @@ class MembershipChangeRepository extends Repository
 
 	public function dropTable()
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$sql = "DROP TABLE IF EXISTS $this->tableName";
 
 		$this->wpdb->query($sql);

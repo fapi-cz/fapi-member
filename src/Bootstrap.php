@@ -12,6 +12,7 @@ use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\MembershipChangeType;
 use FapiMember\Model\Enums\Types\RequestMethodType;
 use FapiMember\Model\Enums\UserPermission;
+use FapiMember\Model\User;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
 use FapiMember\Repository\MembershipRepository;
@@ -75,6 +76,10 @@ final class Bootstrap
 	public function initialize(): void
 	{
 		$this->addHooks();
+		if (get_option(OptionKey::LEGACY_OPTIONS_MIGRATED) !== '1') {
+			return;
+		}
+
 		$this->generateTokenIfNeeded();
 		$this->migrateCredentialsIfNeeded();
 
@@ -137,17 +142,14 @@ final class Bootstrap
 		$this->addAdminHooks();
 		$this->registerUserFapiMemberTableColumn();
 
-		add_action('plugins_loaded', function () {
-			load_plugin_textdomain('fapi-member', false, 'fapi-member/languages');
-		}, 1);
-
 		add_action('init', function () {
 			if (!is_textdomain_loaded('fapi-member')) {
 				load_plugin_textdomain('fapi-member', false, 'fapi-member/languages');
 			}
 		}, 1);
 
-		add_action('wp_enqueue_scripts', [$this, 'addPublicScripts']);
+		add_action('init', [$this, 'registerPublicStyles']);
+		add_action('wp_enqueue_scripts', [$this, 'enqueueLevelSelectionStyle']);
 
 		add_action('rest_api_init', [$this, 'addRestEndpoints']);
 
@@ -160,14 +162,11 @@ final class Bootstrap
 
 		// user profile
 		add_action('edit_user_profile', [$this->elementService, 'addUserMenuPage']);
-		add_action('plugins_loaded', [$this, 'initializeStatisticsIfNeeded']);
-
-		add_action('wp_enqueue_scripts', [$this, 'addPublicScripts']);
 
 		$this->addMiowebHooks();
 		$this->addDiviHooks();
 
-		add_image_size('level-selection', 300, 164, true);
+		add_image_size('fapi-member-level-selection', 300, 164, true);
 		add_filter('login_redirect', [$this->fapiMemberPlugin, 'loginRedirect'], 5, 3);
 		add_filter('show_admin_bar', [$this->elementService, 'hideAdminBar']);
 
@@ -204,7 +203,8 @@ final class Bootstrap
 	private function addInitHooks(): void
 	{
 		add_filter('wp_sweep_excluded_termids', [$this, 'excludeMemberTermsFromSweep']);
-		add_action('init', [$this, 'registerLevelsTaxonomy']);
+		add_action('init', [self::class, 'registerLevelsTaxonomy']);
+		add_action('init', [$this, 'initializeStatisticsIfNeeded']);
 		add_action('init', [$this, 'registerRoles']);
 		add_action('init', [$this, 'addShortcodes']);
 		add_action('init', [$this->fapiMemberPlugin, 'checkTimedLevelUnlock']);
@@ -216,10 +216,6 @@ final class Bootstrap
 		add_action('admin_init', [$this, 'registerSettings']);
 		add_action('admin_menu', [$this->elementService, 'addAdminMenu']);
 		add_action('admin_enqueue_scripts', [$this, 'addScripts']);
-		add_action('admin_enqueue_scripts', [$this, 'addApiNonce']);
-		add_action('admin_enqueue_scripts', [$this, 'checkFapiMemberPlusStatus']);
-		add_action('admin_enqueue_scripts', [$this, 'checkSimpleShopStatus']);
-
 	}
 
 	private function addMiowebHooks(): void
@@ -250,40 +246,14 @@ final class Bootstrap
 		require_once plugin_dir_path(__FILE__) . 'Divi/includes/FmDivi.php';
 	}
 
-	function addApiNonce(): void
+	private function getSimpleShopData(): array|null
 	{
-		if (current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			$nonce = wp_create_nonce('wp_rest');
-			echo "<script>window.apiInternalAccessNonce = '{$nonce}'</script>";
-		}
-
-	}
-
-	function checkFapiMemberPlusStatus(): void
-	{
-		if (current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			$licenceActive = $this->apiService->checkLicence();
-
-			echo "<script>
-				window.licenceActive = '{$licenceActive}'
-			</script>";
-		}
-	}
-
-	function checkSimpleShopStatus(): void
-	{
-		if (current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			$simpleShopActive = is_plugin_active('simpleshop-cz/simpleshop-cz.php') && class_exists('Redbit\SimpleShop\WpPlugin\Group');
-
+		if (is_plugin_active('simpleshop-cz/simpleshop-cz.php')
+			&& class_exists(\Redbit\SimpleShop\WpPlugin\Group::class)
+			&& class_exists(\Redbit\SimpleShop\WpPlugin\Membership::class)
+			&& class_exists(\Redbit\SimpleShop\WpPlugin\SimpleShop::class)
+		) {
 			$ssSections = [];
-
-			if (!$simpleShopActive) {
-				echo "<script>
-					window.simpleShopToFAPIMember = false
-				</script>";
-
-				return;
-			}
 
 			$groups = new \Redbit\SimpleShop\WpPlugin\Group();
 
@@ -350,28 +320,27 @@ final class Bootstrap
 				];
 			}
 
-			echo "<script>
-					window.simpleShopToFAPIMember = true
-					window.ssSections = " . json_encode($ssSections) . "
-					window.ssPagesGroups = " . json_encode($pagesGroups) . "
-				</script>";
+			return ['sections' => $ssSections, 'pages' => $pagesGroups];
 		}
+
+		return null;
 	}
 
 	public function addRestEndpoints(): void
 	{
-		$this->addRestEndpointV1('sections', 'handleApiSections', RequestMethodType::GET);
-		$this->addRestEndpointV1('sections-simple', 'handleApiSectionsSimple', RequestMethodType::GET);
-		$this->addRestEndpointV1('callback', 'handleApiCallback', RequestMethodType::POST);
-		$this->addRestEndpointV1('check-connection', 'handleApiCheckConnectionCallback', RequestMethodType::POST);
+		$this->addRestEndpointV1('sections', 'handleApiSections', RequestMethodType::GET, '__return_true');
+		$this->addRestEndpointV1('sections-simple', 'handleApiSectionsSimple', RequestMethodType::GET, '__return_true');
+		$this->addRestEndpointV1('callback', 'handleApiCallback', RequestMethodType::POST, [$this->requestHandler, 'canReceiveCallback']);
+		$this->addRestEndpointV1('check-connection', 'handleApiCheckConnectionCallback', RequestMethodType::POST, [$this->requestHandler, 'hasValidToken']);
+		$canManage = static fn(): bool => current_user_can(UserPermission::REQUIRED_CAPABILITY);
 		$this->addRestEndpointV1(
 			'list-forms/(?P<user>[^/]+(?:\+[^/]+)?)',
 			'handleApiListFormsCallback',
 			RequestMethodType::GET,
-			true,
+			$canManage,
 		);
-		$this->addRestEndpointV1('divi-forms', 'handleApiDiviFormsCallback', RequestMethodType::GET, true);
-		$this->addRestEndpointV1('list-users', 'handleApiUsernamesCallback', RequestMethodType::GET, true);
+		$this->addRestEndpointV1('divi-forms', 'handleApiDiviFormsCallback', RequestMethodType::GET, $canManage);
+		$this->addRestEndpointV1('list-users', 'handleApiUsernamesCallback', RequestMethodType::GET, $canManage);
 
 		$this->addRestEndpointV2('sections');
 		$this->addRestEndpointV2('pages');
@@ -392,9 +361,7 @@ final class Bootstrap
 			[
 				'methods' => [RequestMethodType::GET, RequestMethodType::POST],
 				'callback' => [$this->apiController, 'handleRequest'],
-				'permission_callback' => function () {
-					return true;
-				},
+				'permission_callback' => [$this->apiController, 'canAccess'],
 			],
 		);
 	}
@@ -403,7 +370,7 @@ final class Bootstrap
 		string $route,
 		string $functionName,
 		string $method,
-		bool $requiresCapability = false,
+		callable $canAccess,
 	): void
 	{
 		register_rest_route(
@@ -412,13 +379,7 @@ final class Bootstrap
 			[
 				'methods' => $method,
 				'callback' => [$this->requestHandler, $functionName],
-				'permission_callback' => function () use ($requiresCapability) {
-					if (!$requiresCapability) {
-						return true;
-					}
-
-					return current_user_can(UserPermission::REQUIRED_CAPABILITY);
-				},
+				'permission_callback' => $canAccess,
 			],
 		);
 	}
@@ -432,132 +393,44 @@ final class Bootstrap
 		add_shortcode('fapi-member-unlock-level', [$this->shortcodeSubstitutor, 'shortcodeUnlockLevel']);
 	}
 
-	public function addScripts(): void
+	public function addScripts(string $hook): void
 	{
-		$this->registerStyles();
-		$this->registerScripts();
-
-		global $pagenow;
-
-		if ($pagenow === 'admin.php' || $pagenow === 'options-general.php') {
-			wp_enqueue_style('fapi-member-admin-font', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_style('fapi-member-swal-css', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_script('fapi-member-swal', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_script('fapi-member-swal-promise-polyfill', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_script('fapi-member-clipboard', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_script('fapi-member-main', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-		}
-		if ($pagenow === 'user-edit.php') {
-			wp_enqueue_style('fapi-member-user-profile', '', [], FAPI_MEMBER_PLUGIN_VERSION);
-			wp_enqueue_script('fapi-member-main', '', [], FAPI_MEMBER_PLUGIN_VERSION);
+		if ($hook !== 'toplevel_page_fapi-member-settings' || !current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
+			return;
 		}
 
+		wp_enqueue_style('fapi-member-admin-font', FAPI_MEMBER_PLUGIN_URL . 'media/font/stylesheet.css', [], FAPI_MEMBER_PLUGIN_VERSION);
 		wp_enqueue_script(
-			'fm-react-app',
-			FAPI_MEMBER_PLUGIN_URL . '/app/dist/bundle.js',
+			'fapi-member-app',
+			add_query_arg('build', filemtime(FAPI_MEMBER_PLUGIN_PATH . 'app/dist/bundle.js'), FAPI_MEMBER_PLUGIN_URL . 'app/dist/bundle.js'),
 			['jquery', 'wp-element'],
 			FAPI_MEMBER_PLUGIN_VERSION,
 			true,
 		);
 
 		wp_set_script_translations(
-			'fm-react-app',
+			'fapi-member-app',
 			'fapi-member',
 			FAPI_MEMBER_PLUGIN_PATH . 'languages'
 		);
 
-		wp_localize_script('fm-react-app', 'environmentData', [
+		$data = [
 			'timeZoneOffset' => get_option('gmt_offset'),
-		]);
-	}
-
-	public function registerStyles(): void
-	{
-		wp_register_style(
-			'fapi-member-user-profile',
-			plugins_url('fapi-member/media/fapi-user-profile.css'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-		wp_register_style(
-			'fapi-member-admin-font',
-			plugins_url('fapi-member/media/font/stylesheet.css'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-		wp_register_style(
-			'fapi-member-swal-css',
-			plugins_url('fapi-member/media/dist/sweetalert2.min.css'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-		wp_register_style(
-			'fapi-member-public-style',
-			plugins_url('fapi-member/media/fapi-member-public.css'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
+			'nonce' => wp_create_nonce('wp_rest'),
+			'licenceActive' => $this->apiService->checkLicence(),
+			'simpleShop' => $this->getSimpleShopData(),
+		];
+		wp_add_inline_script(
+			'fapi-member-app',
+			'window.fapi_member_admin = ' . wp_json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';',
+			'before',
 		);
 	}
 
-	public function registerScripts(): void
+	public function enqueueLevelSelectionStyle(): void
 	{
-		wp_register_script(
-			'fapi-member-swal',
-			plugins_url('fapi-member/media/dist/sweetalert2.js'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-
-		wp_register_script(
-			'fapi-member-swal-promise-polyfill',
-			plugins_url('fapi-member/media/dist/polyfill.min.js'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-
-		wp_register_script(
-			'fapi-member-clipboard',
-			plugins_url('fapi-member/media/dist/clipboard.min.js'),
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION
-		);
-
-		if (FapiMemberPlugin::isDevelopment()) {
-			wp_register_script(
-				'fapi-member-main',
-				plugins_url('fapi-member/media/dist/fapi.dev.js'),
-				[],
-				FAPI_MEMBER_PLUGIN_VERSION
-			);
-		} else {
-			wp_register_script(
-				'fapi-member-main',
-				plugins_url('fapi-member/media/dist/fapi.dist.js'),
-				[],
-				FAPI_MEMBER_PLUGIN_VERSION
-			);
-		}
-	}
-
-	public
-	function addPublicScripts(): void
-	{
-		$this->registerPublicStyles();
-
-		wp_enqueue_style('fapi-member-public-style', '',
-			[],
-			FAPI_MEMBER_PLUGIN_VERSION);
-
-		if (defined('FAPI_SHOWING_LEVEL_SELECTION')) {
-			wp_register_style(
-				'fapi-member-public-levelselection-font',
-				'https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap',
-				[],
-				FAPI_MEMBER_PLUGIN_VERSION
-			);
-			wp_enqueue_style('fapi-member-public-levelselection-font', '',
-				[],
-				FAPI_MEMBER_PLUGIN_VERSION);
+		if (defined('FAPI_SHOWING_LEVEL_SELECTION') && FAPI_SHOWING_LEVEL_SELECTION) {
+			wp_enqueue_style('fapi-member-public-style');
 		}
 	}
 
@@ -573,8 +446,8 @@ final class Bootstrap
 
 	public function registerRoles(): void
 	{
-		if (get_role('member') === null) {
-			add_role('member', __('Člen', 'fapi-member'), get_role('subscriber')->capabilities);
+		if (get_role(User::MEMBER_ROLE) === null) {
+			add_role(User::MEMBER_ROLE, __('Člen', 'fapi-member') . ' (FAPI)', get_role('subscriber')?->capabilities ?? ['read' => true]);
 		}
 	}
 
@@ -582,27 +455,29 @@ final class Bootstrap
 	{
 		register_setting(
 			'options',
-			'fapiMemberApiEmail',
+			OptionKey::API_USER,
 			[
 				'type' => 'string',
 				'description' => __('FAPI Member - API e-mail', 'fapi-member'),
+				'sanitize_callback' => 'sanitize_email',
 				'show_in_rest' => false,
 				'default' => null,
 			]
 		);
 		register_setting(
 			'options',
-			'fapiMemberApiKey',
+			OptionKey::API_KEY,
 			[
 				'type' => 'string',
 				'description' => __('FAPI Member - API key', 'fapi-member'),
+				'sanitize_callback' => 'sanitize_text_field',
 				'show_in_rest' => false,
 				'default' => null,
 			]
 		);
 	}
 
-	public function registerLevelsTaxonomy(): void
+	public static function registerLevelsTaxonomy(): void
 	{
 		register_taxonomy(
 			'fapi_levels',
@@ -636,11 +511,11 @@ final class Bootstrap
 
 	public function initializeStatisticsIfNeeded(): void
 	{
-		if (!$this->membershipChangeRepository->tableExists()) {
+		if ($this->membershipChangeRepository->tableExists() === false) {
 			$this->initializeMembershipChanges();
 		}
 
-		if (!$this->memberActivityRepository->tableExists()) {
+		if ($this->memberActivityRepository->tableExists() === false) {
 			$this->memberActivityRepository->createTableIfNeeded();
 		}
 	}

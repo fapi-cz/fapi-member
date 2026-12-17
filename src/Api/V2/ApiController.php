@@ -2,10 +2,11 @@
 
 namespace FapiMember\Api\V2;
 
+use FapiMember\Api\ApiError;
 use FapiMember\FapiMemberPlugin;
+use FapiMember\LegacyStorage;
 use FapiMember\Library\SmartEmailing\Types\Arrays;
 use FapiMember\Library\SmartEmailing\Types\IntType;
-use FapiMember\Library\SmartEmailing\Types\StringType;
 use FapiMember\Model\Enums\Alert;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\RequestMethodType;
@@ -16,14 +17,24 @@ use WP_REST_Request;
 
 class ApiController
 {
-	private array $freeAccessEndpoints = [
-		'memberships' => ['unlockLevelForLoggedInUser'],
-	];
+	public function handleRequest(WP_REST_Request $request): mixed
+	{
+		try {
+			return $this->dispatch($request);
+		} catch (ApiError $error) {
+			return $error->toResponse();
+		}
+	}
 
-	public function handleRequest(WP_REST_Request $request): void
+	private function getNormalizedRoute(WP_REST_Request $request): string
+	{
+		return rtrim($request->get_route(), '/');
+	}
+
+	private function dispatch(WP_REST_Request $request): mixed
 	{
 		$params = $request->get_query_params();
-		$controllerName = trim(str_replace('/fapi/v2/', '', $params['rest_route']), '/');
+		$controllerName = substr($this->getNormalizedRoute($request), strlen('/fapi/v2/'));
 		$route = 'FapiMember\\Api\\V2\\Endpoints\\' . ucfirst($controllerName) . 'Controller';
 
 		if (isset($params['action'])) {
@@ -34,9 +45,10 @@ class ApiController
 			$action = 'list';
 		}
 
+		if (!is_string($action)) {
+			$this->invalidParameterError('action');
+		}
 		$actionFunction = 'handle' . ucfirst($action);
-
-		$this->authenticate($controllerName, $action, $request);
 
 		try {
 			$controller = new $route();
@@ -54,14 +66,11 @@ class ApiController
 			]);
 		}
 
-
 		if (is_callable([$this, $actionFunction])) {
-			$data = $this->$actionFunction($request, $controller, $action);
-		} else {
-			$data = $controller->$action($request);
+			return $this->$actionFunction($request, $controller, $action);
 		}
 
-		wp_send_json($data);
+		return $controller->$action($request);
 	}
 
 	private function handleList(WP_REST_Request $request, mixed $controller, string $action): mixed
@@ -95,7 +104,7 @@ class ApiController
 		return $controller->$action($id);
 	}
 
-	private function handleDelete(WP_REST_Request $request, mixed $controller, string $action): bool
+	private function handleDelete(WP_REST_Request $request, mixed $controller, string $action): array
 	{
 		if ($request->get_method() !== RequestMethodType::POST) {
 			$this->wrongMethodError(RequestMethodType::POST);
@@ -108,7 +117,7 @@ class ApiController
 		return $controller->$action($id);
 	}
 
-	private function handleCreate(WP_REST_Request $request, mixed $controller, string $action): bool
+	private function handleCreate(WP_REST_Request $request, mixed $controller, string $action): bool|array
 	{
 		if ($request->get_method() !== RequestMethodType::POST) {
 			$this->wrongMethodError(RequestMethodType::POST);
@@ -119,7 +128,7 @@ class ApiController
 		return $controller->$action($body);
 	}
 
-	private function handleUpdate(WP_REST_Request $request, mixed $controller, string $action): bool
+	private function handleUpdate(WP_REST_Request $request, mixed $controller, string $action): array
 	{
 		if ($request->get_method() !== RequestMethodType::POST) {
 			$this->wrongMethodError(RequestMethodType::POST);
@@ -164,9 +173,9 @@ class ApiController
 		}
 	}
 
-	public function callbackSettingsSaved(mixed $data = []): never
+	public function callbackSettingsSaved(array $data = []): array
 	{
-		$this->callbackResponse($data, Alert::SETTINGS_SAVED);
+		return $this->callbackResponse($data, Alert::SETTINGS_SAVED);
 	}
 
 	public function callbackError(array $data, string $alert = Alert::INTERNAL_ERROR): never
@@ -174,39 +183,20 @@ class ApiController
 		$data[FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY ] = FAPI_MEMBER_PLUGIN_VERSION;
 		$data['alert'] = AlertProvider::getError($alert);
 
-		wp_send_json_error(
-			$data,
-			400,
-		);
-
-		die;
+		throw new ApiError($data);
 	}
 
-	/**
-	 * @param array $data
-	 * @return never
-	 */
-	public function callbackSuccess($data = []): never
+	public function callbackSuccess(array $data = []): array
 	{
-		wp_send_json_success(
-			$data,
-			200,
-		);
-
-		die;
+		return ['success' => true, 'data' => $data];
 	}
 
-	public function callbackResponse(array $data, string $alert): never
+	public function callbackResponse(array $data, string $alert): array
 	{
 		$data[FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY ] = FAPI_MEMBER_PLUGIN_VERSION;
 		$data['alert'] = AlertProvider::getError($alert);
 
-		wp_send_json_success(
-			$data,
-			200,
-		);
-
-		die;
+		return $this->callbackSuccess($data);
 	}
 
 
@@ -234,6 +224,16 @@ class ApiController
 		]);
 	}
 
+	public function checkOptionsAvailable(): void
+	{
+		if (!LegacyStorage::optionsAvailable()) {
+			$this->callbackError([
+				'class' => self::class,
+				'description' => 'Plugin settings could not be loaded. Please retry.',
+			]);
+		}
+	}
+
 	public function checkRequestMethod(\WP_REST_Request $request, string $method): void
 	{
 		if ($request->get_method() !== $method) {
@@ -241,49 +241,26 @@ class ApiController
 		}
 	}
 
-	private function authenticate(array|string $controllerName, mixed $action, WP_REST_Request $request): void
+	public function canAccess(WP_REST_Request $request): bool
 	{
-		if (
-			isset($this->freeAccessEndpoints[$controllerName]) &&
-			in_array($action, $this->freeAccessEndpoints[$controllerName], true)
-		) {
-			return;
-		}
-
-		try {
-			$body = json_decode($request->get_body(), true) ?? [];
-		} catch (Throwable) {
-			$body = [];
-		}
-
-		$token = $this->extractParamOrNull($body, 'token', StringType::class);
-
-		if ($token !== null) {
-			if ($token !== get_option(OptionKey::TOKEN, null)) {
-				$this->callbackError([
-					'class' => self::class,
-					'description' => "Permission denied. Invalid token provided.",
-				]);
-			}
-
-			return;
-		}
-
+		$params = $request->get_query_params();
 		$nonce = $request->get_header('X-WP-Nonce');
-
-		if (!wp_verify_nonce($nonce, 'wp_rest')) {
-			$this->callbackError([
-				'class' => self::class,
-				'description' => "Permission denied. Invalid Nonce provided.",
-			]);
+		if ($this->getNormalizedRoute($request) === '/fapi/v2/memberships'
+			&& ($params['action'] ?? null) === 'unlockLevelForLoggedInUser'
+		) {
+			$nonce ??= $params['_wpnonce'] ?? null;
+			return $request->get_method() === RequestMethodType::GET && is_user_logged_in()
+				&& is_string($nonce) && wp_verify_nonce($nonce, 'wp_rest') !== false;
 		}
 
-		if (!current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			$this->callbackError([
-				'class' => self::class,
-				'description' => "Permission denied. Missing required capability.",
-			]);
+		$body = json_decode($request->get_body() ?? '', true);
+		if (is_array($body) && isset($body['token'])) {
+			$token = get_option(OptionKey::TOKEN, '');
+			return is_string($token) && $token !== '' && is_string($body['token']) && hash_equals($token, $body['token']);
 		}
+
+		return current_user_can(UserPermission::REQUIRED_CAPABILITY)
+			&& is_string($nonce) && wp_verify_nonce($nonce, 'wp_rest') !== false;
 	}
 
 }

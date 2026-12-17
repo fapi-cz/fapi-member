@@ -3,6 +3,7 @@
 namespace FapiMember\Api\V2\Endpoints;
 
 use DateTimeImmutable;
+use FapiMember\Api\ApiError;
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Container\Container;
 use FapiMember\FapiMemberPlugin;
@@ -160,7 +161,7 @@ class MembershipsController
 		return $date?->format($format) === $value ? $date : null;
 	}
 
-	public function updateAllForUser(WP_REST_Request $request): void
+	public function updateAllForUser(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -197,17 +198,17 @@ class MembershipsController
 					$membership->getLevelId() === $savedMembership->getLevelId()
 				) {
 					if ($membership->getRegistered()->format(Format::DATE_TIME) !== $savedMembership->getRegistered()->format(Format::DATE_TIME)) {
-						$this->apiController->callbackResponse([], Alert::MEMBERSHIP_REGISTERED_EXTENDED);
+						return $this->apiController->callbackResponse([], Alert::MEMBERSHIP_REGISTERED_EXTENDED);
 					}
 
 					if ($membership->getUntil()?->format(Format::DATE_TIME) !== $savedMembership->getUntil()?->format(Format::DATE_TIME)) {
-						$this->apiController->callbackResponse([], Alert::MEMBERSHIP_UNTIL_EXTENDED);
+						return $this->apiController->callbackResponse([], Alert::MEMBERSHIP_UNTIL_EXTENDED);
 					}
 				}
 			}
 		}
 
-		$this->apiController->callbackResponse([], Alert::SETTINGS_SAVED);
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 	public function createMultiple(WP_REST_Request $request): void
@@ -217,28 +218,29 @@ class MembershipsController
 
 		foreach ($rows as $row) {
 			if (isset($row['email']) && $row['email'] !== null && $row['email'] !== '') {
-				$this->create($row, true);
+				$this->create($row);
 			}
 		}
 	}
 
-	public function create(array $body, bool $creatingMultiple = false): void
+	public function create(array $body): array
 	{
-		if (!isset($body['level'])) {
+		if (!isset($body['level']) || $body['level'] === []) {
 			$this->apiController->callbackError([
 				'class'=> self::class,
 				'description' => 'Level parameter missing in get params.',
 			], Alert::IMPORT_FAILED);
 		}
 
-		if (is_array($body['level'])) {
-			$levelIds = [];
-
-			foreach ($body['level'] as $level) {
-				$levelIds[] = (int) $level;
+		$levelIds = [];
+		foreach ((array) $body['level'] as $level) {
+			$levelId = is_int($level) || is_string($level)
+				? filter_var($level, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+				: false;
+			if ($levelId === false) {
+				$this->apiController->invalidParameterError('level');
 			}
-		} else {
-			$levelIds = [(int) $body['level']];
+			$levelIds[] = $levelId;
 		}
 
 		$token = $this->apiController->extractParamOrNull($body, 'token', StringType::class);
@@ -360,26 +362,23 @@ class MembershipsController
 				}
 			}
 
+		} catch (ApiError $error) {
+			throw $error;
 		} catch (Throwable $exception) {
 			$actualToken = get_option(OptionKey::TOKEN, null);
 
-			if (
-				$actualToken === $token &&
-				$debug === true
-			) {
-				wp_send_json_error($exception->getMessage());
-			} else {
-				$this->apiController->callbackError([
-						'class' => self::class,
-						'description' => 'An internal error occurred.',
-				]);
-			}
+			$showDetails = $token !== null && $token !== '' && $actualToken === $token
+				&& $debug === true && wp_get_environment_type() === 'local';
+
+			$this->apiController->callbackError([
+				'class' => self::class,
+				'description' => $showDetails ? $exception->getMessage() : 'An internal error occurred.',
+			]);
 		}
 
-		if (!$creatingMultiple) {
-			wp_send_json_success([FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION]);
-			die;
-		}
+		return $this->apiController->callbackSuccess([
+			FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION,
+		]);
 	}
 
 	public function unlockLevelForLoggedInUser(WP_REST_Request $request): void
@@ -391,7 +390,7 @@ class MembershipsController
 		$pageId = $this->apiController->extractParamOrNull($params, 'page_id', IntType::class);
 
 		if ($levelId === null) {
-			$this->redirectService->redirectToNoAccessPage($levelId);
+			$this->redirectService->redirectToHomePage();
 		}
 
 		$userId = get_current_user_id();
@@ -431,13 +430,11 @@ class MembershipsController
 		if ($pageId === null) {
 			$pageId = $level->getAfterLoginPageId()
 				?? $this->pageRepository->getCommonDashboardPageId();
-
-			if ($pageId === null) {
-				wp_redirect(home_url());
-			}
 		}
 
-		wp_redirect(home_url() . '/?page_id=' . $pageId);
+		if (wp_safe_redirect($pageId === null ? home_url() : home_url() . '/?page_id=' . $pageId)) {
+			exit;
+		}
 	}
 
 	public function getUnlockDate(WP_REST_Request $request): string|null

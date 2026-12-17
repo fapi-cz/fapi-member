@@ -12,6 +12,8 @@ use FapiMember\Utils\DateTimeHelper;
 
 class User
 {
+	public const MEMBER_ROLE = 'fapi_member';
+
 	private int $id;
 	private string $email;
 	private string|null $login;
@@ -23,7 +25,7 @@ class User
 	private array|null $levelIds;
 	private string|null $picture;
 
-	public function __construct(array $data)
+	public function __construct(array $data, private readonly bool $legacyMember = false)
 	{
 		$this->id = IntType::extractOrNull($data, 'id');
 		$this->email = StringType::extract($data, 'email');
@@ -67,9 +69,14 @@ class User
 		return $this->roles;
 	}
 
+	public function isMember(): bool
+	{
+		return $this->legacyMember || in_array(self::MEMBER_ROLE, $this->roles, true);
+	}
+
 	public function isMemberOrSubscriber(): bool
 	{
-		return in_array('member', $this->roles) || in_array('subscriber', $this->roles);
+		return $this->isMember() || in_array('subscriber', $this->roles, true);
 	}
 
 	public function getFirstName(): string|null

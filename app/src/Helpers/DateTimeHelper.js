@@ -4,7 +4,7 @@ class DateTimeHelper {
 
   static getCurrentDateTime() {
         const currentDateTime = new Date();
-        const offset = window.environmentData.timeZoneOffset;
+        const offset = window.fapi_member_admin.timeZoneOffset;
         const offsetMilliseconds = offset * 60 * 60 * 1000;
 
         const utcDateTime = new Date(Date.UTC(
