@@ -16,6 +16,7 @@ use FapiMember\Model\User;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
 use FapiMember\Repository\MembershipRepository;
+use FapiMember\Repository\NotificationRepository;
 use FapiMember\Service\ApiService;
 use FapiMember\Service\ElementService;
 use FapiMember\Service\RedirectService;
@@ -209,6 +210,9 @@ final class Bootstrap
 		add_action('init', [$this, 'addShortcodes']);
 		add_action('init', [$this->fapiMemberPlugin, 'checkTimedLevelUnlock']);
 		add_action('init', [$this->statisticsService, 'handleUserActive']);
+		add_action('wp_scheduled_delete', static function (): void {
+			NotificationRepository::deleteBefore(current_datetime()->getTimestamp());
+		});
 	}
 
 	private function addAdminHooks(): void

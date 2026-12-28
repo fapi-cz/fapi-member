@@ -140,13 +140,25 @@ Příklady s `rest_route` fungují i bez přepisování adres. Adresy a formát
 ~~~
 Požadavek POST používá `application/x-www-form-urlencoded`. Pro přímé předání
 uživatele se posílá `email` a `token`. Oznámení faktury nebo voucheru obsahuje
-`id` nebo `voucher`, `time` a `security`. Plugin ověří oznámení proti údajům
-z FAPI před založením členství. Test propojení `POST /fapi/v1/check-connection`
+`id` nebo `voucher`, `time`, `security` a od verze 2.4.0 také `member_signatures`.
+Nejdřív aktualizujte odesílatele ve FAPI. Používejte akci pro přidání do FAPI
+Member a adresu webu odpovídající `get_site_url()`. Obecné oznámení na URL
+neobsahuje podpis členství a plugin je odmítne.
+
+FAPI podepisuje adresu webu, údaje oznámení, celé pole `level`, případné `days`
+a volbu `send_email`. Plugin přijme podpis HMAC-SHA256 platný pro některý
+z připojených API klíčů a čas s odchylkou nejvýše pět minut. Ze stejného
+účtu načte fakturu nebo uplatněný voucher a ověří původní `security`.
+Před založením účtu s rolí Člen (FAPI) nebo prodloužením členství zabrání
+opakovanému zpracování stejného přístupu. Členský účet slouží k přihlášení
+do zakoupené sekce. Oznámení samo uživatele nepřihlašuje.
+
+Test propojení `POST /fapi/v1/check-connection`
 přijímá `token` ve stejném formátu. Token ani API klíč nepatří do adresy URL.
 Při výjimce vrací callback HTTP 400 a `success: false`. Text výjimky se v poli
 `data.description` zobrazí pouze v prostředí WordPressu `local` s platným
 tokenem a zapnutým parametrem `debug`. Samotné nastavení
-`fapi_member_is_development` na běžném webu nevypíná kontrolu podpisu.
+`fapi_member_is_development` nevypíná kontrolu podpisu.
 
 #### Chybové kódy
 
@@ -273,6 +285,11 @@ docker compose run --rm -w /var/www/html/wp-content/plugins/fapi-member wpcli \
 ```
 
 # Build a nasazení na WP
+
+Dokud WordPress.org neschválí verzi 2.4.0, ponechte u všech oprav pro toto
+review verzi 2.4.0 v hlavičce pluginu, konstantě, `Stable tag` i balíčku.
+Změny doplňujte do stejného záznamu v changelogu.
+
 ## POUZE POKUD VÍŠ CO DĚLÁŠ
 Koukni na: https://youtu.be/ypv-TVbMtcs
 1. Prvně si udělat rebase s origin/master - poté pokračuj viz níže

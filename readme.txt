@@ -5,7 +5,7 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.3.5
+Stable tag: 2.4.0
 
 Plugin FAPI pro jednoduchou správu členských sekcí na webu.
 
@@ -21,6 +21,7 @@ FAPI Member používá službu [FAPI](https://fapi.cz/) pro propojení prodeje s
 
 * Po nastavení propojení se plugin k [API FAPI](https://api.fapi.cz/) přihlašuje uživatelským e-mailem a API klíčem. Používá je ke kontrole spojení a licence, k načtení údajů účtu a k výběru prodejních formulářů. Při registraci propojení se předává adresa webu.
 * Při zpracování oznámení z FAPI může plugin odeslat identifikátor faktury, splátkové řady, voucheru nebo kód produktu. Z odpovědi získá podklady pro ověření oznámení a údaje pro založení či prodloužení členství, zejména e-mail a případně jméno zákazníka.
+* Pokud zákazník dosud nemá účet, plugin mu po ověření oznámení založí běžný účet WordPressu s rolí Člen (FAPI). Ten potřebuje k přihlášení do zakoupené sekce. Oznámení zákazníka automaticky nepřihlašuje ani nemění role existujících účtů.
 * Pokud na stránku vložíte prodejní formulář, prohlížeč návštěvníka při jejím otevření načte skript z [form.fapi.cz](https://form.fapi.cz/) s identifikátorem formuláře. FAPI obdrží běžné údaje webového požadavku včetně IP adresy. Údaje z objednávky návštěvník odesílá do FAPI.
 * Při otevření [nabídky FAPI Member Pro](https://page.fapi.cz/10559/fapi-member-pro) z administrace se do objednávky mohou předvyplnit fakturační údaje prvního připojeného účtu. Odkaz může obsahovat e-mail, jméno nebo firmu, IČ, DIČ, IČ DPH a adresu.
 
@@ -59,7 +60,9 @@ Ohodnotit tento plugin můžete na stránkách [WordPress](https://wordpress.org
 
 == Changelog ==
 
-= 2.3.6 =
+= 2.4.0 =
+* Ověření cílového webu, úrovně a délky členství v oznámeních z FAPI. Opakované doručení stejného oznámení už členství neprodlouží.
+* Oprava vytvoření tabulky historie členství a ochrany úvodní stránky webu.
 * Zabezpečení ukládání omezení obsahu, výstupů, formulářů a odemykání úrovní.
 * Veřejný seznam sekcí a úrovní obsahuje jen názvy, ID a jejich vzájemné přiřazení. Nastavení stránek vyžaduje oprávnění.
 * Oprava založení statistik, načítání administrace a volání FAPI bez nastaveného spojení.

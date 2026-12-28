@@ -4,23 +4,21 @@ namespace FapiMember\Service;
 
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Container\Container;
-use FapiMember\FapiMemberPlugin;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\EmailType;
 use FapiMember\Model\MemberLevel;
 use FapiMember\Repository\EmailRepository;
+use FapiMember\Utils\ApiClient;
 use FapiMember\Utils\EmailHelper;
 use FapiMember\Utils\SecurityValidator;
 
 class EmailService
 {
-	private ApiService $apiService;
 	private EmailRepository $emailRepository;
 	private ApiController $apiController;
 
 	public function __construct()
 	{
-		$this->apiService = Container::get(ApiService::class);
 		$this->emailRepository = Container::get(EmailRepository::class);
 		$this->apiController = Container::get(ApiController::class);
 	}
@@ -72,64 +70,23 @@ class EmailService
 		return $toSend;
 	}
 
-	public function getEmailFromValidVoucher(array $data): array
+	public function getEmailFromValidVoucher(array $data, ApiClient $client): array
 	{
-		$voucherId = $data['voucher'];
-		$voucher = $this->apiService->getVoucher($voucherId);
-
-		if ($voucher === false) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Error getting voucher.',
-					'errors' => $this->apiService->getLastErrors(),
-				)
-			);
+		$voucher = $client->getVoucher((int) $data['voucher']);
+		if ($voucher === false || (int) ($voucher['id'] ?? 0) !== (int) $data['voucher']) {
+			$this->apiController->callbackError(['description' => 'Error getting voucher.']);
 		}
 
-		if (!FapiMemberPlugin::isDevelopment() || wp_get_environment_type() !== 'local') {
-			if (
-				!isset($data['time'], $data['security']) ||
-				!is_string($data['security']) ||
-				$data['security'] === '' ||
-				filter_var($data['time'], FILTER_VALIDATE_INT) === false
-			) {
-				$this->apiController->callbackError(
-					array(
-						'class' => self::class,
-						'description' => 'Voucher security is not valid.',
-					)
-				);
-			}
+		$code = $voucher['item_template_code'] ?? null;
+		$itemTemplate = is_string($code) && $code !== '' ? $client->getItemTemplate($code) : false;
 
-			$voucherItemTemplateCode = $voucher['item_template_code'] ?? null;
-
-			if (!is_string($voucherItemTemplateCode) || $voucherItemTemplateCode === '') {
-				$this->apiController->callbackError(
-					array(
-						'class' => self::class,
-						'description' => 'Voucher security is not valid.',
-					)
-				);
-			}
-
-			$itemTemplate = $this->apiService->getItemTemplate($voucherItemTemplateCode);
-			$isSecurityValid = $itemTemplate !== false &&
-				SecurityValidator::isVoucherSecurityValid(
-					$voucher,
-					$itemTemplate,
-					(int) $data['time'],
-					(string) $data['security']
-				);
-
-			if (!$isSecurityValid) {
-				$this->apiController->callbackError(
-					array(
-						'class' => self::class,
-						'description' => 'Voucher security is not valid.',
-					)
-				);
-			}
+		if ($itemTemplate === false || !SecurityValidator::isVoucherSecurityValid(
+			$voucher,
+			$itemTemplate,
+			(int) $data['time'],
+			$data['security'],
+		)) {
+			$this->apiController->callbackError(['description' => 'Voucher security is not valid.']);
 		}
 
 		if (!isset($voucher['status']) || $voucher['status'] !== 'applied') {
@@ -153,29 +110,14 @@ class EmailService
 		return array('email' => $voucher['applicant']['email']);
 	}
 
-	public function getEmailFromPaidInvoice(array $data): array
+	public function getEmailFromInvoice(array $data, array|false $invoice): array
 	{
-		$invoice = $this->apiService->getInvoice((int) $data['id']);
-
-		if ($invoice === false) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Error getting invoice.',
-					'errors' => $this->apiService->getLastErrors(),
-				)
-			);
+		if ($invoice === false || (int) ($invoice['id'] ?? 0) !== (int) $data['id']) {
+			$this->apiController->callbackError(['description' => 'Error getting invoice.']);
 		}
 
-		if ((!FapiMemberPlugin::isDevelopment() || wp_get_environment_type() !== 'local') &&
-			!SecurityValidator::isInvoiceSecurityValid($invoice, $data['time'], $data['security'])
-		) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Invoice security is not valid.',
-				)
-			);
+		if (!SecurityValidator::isInvoiceSecurityValid($invoice, (int) $data['time'], $data['security'])) {
+			$this->apiController->callbackError(['description' => 'Invoice security is not valid.']);
 		}
 
 		if (isset($invoice['parent'])) {

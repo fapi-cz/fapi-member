@@ -46,10 +46,6 @@ class RedirectService
 
 		$pageId = $wp_query->post->ID;
 
-		if ($pageId === (int) get_option('page_on_front')) {
-			return true;
-		}
-
 		$levels = $this->levelRepository->getAllAsLevels();
 		$levelsForThisPage = [];
 		$post_type = $wp_query->post->post_type;
@@ -122,22 +118,33 @@ class RedirectService
 
 		$level = $this->levelRepository->getLevelById($levelId);
 
-		if ($level?->getNoAccessPageId() !== null) {
-			$this->redirectToPage($level->getNoAccessPageId());
-		}
-
-		$this->redirectToHomePage();
+		$this->redirectDeniedVisitor($level?->getNoAccessPageId());
 	}
 
 	public function redirectToTimedUnlockNoAccessPage(): void
 	{
-		$pageId = $this->pageRepository->getTimedUnlockNoAccessPageId();
+		$this->redirectDeniedVisitor($this->pageRepository->getTimedUnlockNoAccessPageId());
+	}
 
-		if ($pageId !== null) {
+	private function redirectDeniedVisitor(int|null $pageId): never
+	{
+		global $wp_query;
+
+		$currentPageId = $wp_query->post->ID ?? null;
+		if ($pageId !== null && $pageId !== $currentPageId) {
 			$this->redirectToPage($pageId);
 		}
 
-		$this->redirectToHomePage();
+		if ($currentPageId !== (int) get_option('page_on_front')) {
+			$this->redirectToHomePage();
+		}
+
+		if (is_user_logged_in()) {
+			wp_die(esc_html__('K této stránce nemáte přístup.', 'fapi-member'), 403);
+		}
+
+		wp_safe_redirect(wp_login_url(get_permalink($currentPageId)));
+		exit;
 	}
 
 	public function loginRedirect(int|null $userId)

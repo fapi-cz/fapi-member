@@ -9,6 +9,7 @@ use FapiMember\Model\Enums\Keys\SessionKey;
 use FapiMember\Model\Enums\PostValue;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MemberActivityRepository;
+use FapiMember\Repository\MembershipChangeRepository;
 use FapiMember\Repository\MembershipRepository;
 use FapiMember\Repository\PageRepository;
 use FapiMember\Service\MembershipService;
@@ -274,6 +275,47 @@ $child = $memberships->getOneByUserIdAndLevelId($memberId, $levelId);
 $check($child !== null && $child->getUntil() == $parent?->getUntil(), 'Unlocked level must inherit the section expiry.');
 $check($destination === home_url() . '/?page_id=' . $postId, 'Unlock must lead to the selected page.');
 
+update_option('show_on_front', 'page');
+update_option('page_on_front', $postId);
+$wp_query->post = get_post($postId);
+$redirectService = Container::get(RedirectService::class);
+$check($redirectService->checkPageForRedirects(), 'A member could not access the restricted front page.');
+wp_set_current_user($adminId);
+$check($redirectService->checkPageForRedirects(), 'An administrator could not access the restricted front page.');
+wp_set_current_user(0);
+add_filter('wp_redirect', $captureRedirect, 1);
+try {
+	$redirectService->checkPageForRedirects();
+	$check(false, 'A guest could access the restricted front page.');
+} catch (UnexpectedValueException $redirect) {
+	$check($redirect->getMessage() === wp_login_url(get_permalink($postId)), 'The front page redirected to itself.');
+}
+update_term_meta($levelId, MetaKey::NO_ACCESS_PAGE, $lessonId);
+try {
+	$redirectService->checkPageForRedirects();
+	$check(false, 'A guest bypassed the no-access page.');
+} catch (UnexpectedValueException $redirect) {
+	$check($redirect->getMessage() === get_permalink($lessonId), 'The no-access page was ignored.');
+}
+delete_term_meta($levelId, MetaKey::NO_ACCESS_PAGE);
+remove_filter('wp_redirect', $captureRedirect, 1);
+wp_set_current_user($foreignUser);
+$denyAccess = static fn() => static function ($message, $title, $args): never {
+	throw new UnexpectedValueException($message, $args['response']);
+};
+add_filter('wp_die_handler', $denyAccess);
+try {
+	$redirectService->checkPageForRedirects();
+	$check(false, 'A user without membership could access the front page.');
+} catch (UnexpectedValueException $error) {
+	$check($error->getCode() === 403, 'The restricted front page must deny a non-member without a redirect loop.');
+}
+remove_filter('wp_die_handler', $denyAccess);
+wp_set_current_user($memberId);
+unset($wp_query->post);
+update_option('page_on_front', 0);
+update_option('show_on_front', 'posts');
+
 update_term_meta($levelId, MetaKey::AFTER_LOGIN_PAGE, $lessonId);
 add_filter('wp_redirect', $captureRedirect, 1);
 foreach ([
@@ -306,14 +348,25 @@ $check(!$apiController->canAccess($unlockRequest), 'A plugin token must not repl
 
 wp_set_current_user(0);
 add_filter('pre_option_' . OptionKey::API_CREDENTIALS, static fn() => wp_json_encode([
+	['username' => 'other@example.test', 'token' => 'another-account'],
 	['username' => 'merchant@example.test', 'token' => 'test'],
 ]));
 add_filter('pre_option_' . OptionKey::API_URL, static fn() => 'https://api.example.test/');
 add_filter('pre_http_request', static function ($pre, $args, $url): array {
+	if ($args['headers']['Authorization'] !== 'Basic ' . base64_encode('merchant@example.test:test')) {
+		throw new RuntimeException('Request used the wrong merchant account.');
+	}
 	$data = match ($url) {
 		'https://api.example.test/invoices/101' => [
 			'id' => 101, 'number' => 202601, 'customer' => ['email' => 'invoice@example.test'], 'items' => [], 'paid' => true,
 		],
+		'https://api.example.test/invoices/104' => [
+			'id' => 104, 'number' => 202604, 'customer' => ['email' => 'existing@example.test'],
+			'partial_parent' => 103, 'repayment_number' => 1,
+		],
+		'https://api.example.test/invoices/?partial_parent=103' => ['invoices' => [
+			['repayment_number' => 1], ['repayment_number' => 2], ['repayment_number' => 3],
+		]],
 		'https://api.example.test/vouchers/102' => [
 			'id' => 102, 'code' => 'sample', 'item_template_code' => 'product', 'status' => 'applied',
 			'applicant' => ['email' => 'voucher@example.test'],
@@ -324,22 +377,80 @@ add_filter('pre_http_request', static function ($pre, $args, $url): array {
 	return ['body' => wp_json_encode($data), 'response' => ['code' => 200]];
 }, 10, 3);
 
+$now = current_datetime()->getTimestamp();
 $notifications = [
-	'invoice' => ['id' => 101, 'security' => sha1('1234567890' . '101' . '202601')],
-	'voucher' => ['voucher' => 102, 'security' => sha1('1234567890' . '102' . 'sample' . md5('103product'))],
+	'invoice' => ['id' => 101, 'security' => sha1($now . '101202601'), 'send_email' => '0'],
+	'voucher' => ['voucher' => 102, 'security' => sha1($now . '102sample' . md5('103product'))],
 ];
+$sign = static function (array $body, array $query, string|null $site = null): string {
+	$fields = $body + $query;
+	ksort($fields);
+	$message = "fapi-member-v1\n" . untrailingslashit($site ?? get_site_url()) . "\n" . http_build_query($fields, '', '&');
+	$body['member_signatures'] = hash_hmac('sha256', $message, 'unrelated') . ',' . hash_hmac('sha256', $message, 'test');
+
+	return http_build_query($body);
+};
 foreach ($notifications as $kind => $data) {
 	$request = new WP_REST_Request('POST', '/fapi/v1/callback');
-	$request->set_query_params(['level' => [$levelId]]);
-	$request->set_body(http_build_query($data));
-	$check(rest_do_request($request)->get_status() === 401, 'Missing notification time was accepted.');
-	$request->set_body(http_build_query(['time' => 1234567890, 'security' => 'invalid'] + $data));
-	$rejected = rest_do_request($request);
-	$check($rejected->get_status() === 400 && !email_exists($kind . '@example.test'), 'Invalid notification created a member.');
-	$request->set_body(http_build_query(['time' => 1234567890] + $data));
+	$query = ['level' => [$levelId], 'days' => 10];
+	$request->set_query_params($query);
+	$body = ['time' => $now] + $data;
+	$request->set_body(http_build_query($body));
+	$check(rest_do_request($request)->get_status() === 401, 'Legacy notification without a grant signature was accepted.');
+	$request->set_body($sign($body, $query, 'https://other.example.test'));
+	$check(rest_do_request($request)->get_status() === 401, 'Another site’s notification was accepted.');
+	foreach ([['time' => $now - 301], ['time' => $now + 600], ['registered' => '2025-01-01'], ['until' => '2050-01-01'],
+		['id' => 101, 'voucher' => 102], ['token' => $token]] as $invalid) {
+		$request->set_body($sign($invalid + $body, $query));
+		$check(rest_do_request($request)->get_status() === 401, 'Unexpected notification field was accepted.');
+	}
+	$request->set_body($sign(['security' => 'invalid'] + $body, $query));
+	$check(rest_do_request($request)->get_status() === 400, 'Invalid document security was accepted.');
+	$signed = $sign($body, $query);
+	$request->set_body($signed);
+	foreach ([['level' => [$sectionId], 'days' => 10], ['level' => [$levelId, $sectionId], 'days' => 10],
+		['level' => [$levelId]], ['level' => [$levelId], 'days' => 11]] as $tampered) {
+		$request->set_query_params($tampered);
+		$check(rest_do_request($request)->get_status() === 401, 'The requested membership could be changed.');
+	}
+	$request->set_query_params($query);
+	$request->set_body($signed . '&send_email=1');
+	$check(rest_do_request($request)->get_status() === 401, 'Email delivery could be changed.');
+	$check(!email_exists($kind . '@example.test'), 'An invalid notification created a user.');
+	$request->set_body($signed);
 	$check(rest_do_request($request)->get_data()['success'] === true, 'Valid notification was rejected.');
 	$userId = (int) email_exists($kind . '@example.test');
+	$check(!is_user_logged_in(), 'A notification logged the new user in.');
+	$check(get_userdata($userId)->roles === ['fapi_member'] && !user_can($userId, 'edit_posts'), 'Unexpected member permissions.');
 	$check($userId > 0 && count($memberships->getActiveByUserId($userId, true)) === 2, 'Level must also grant its section.');
+	$membership = $memberships->getOneByUserIdAndLevelId($userId, $levelId);
+	$until = $membership?->getUntil();
+	$check($until !== null && $membership->getRegistered()->diff($until)->days === 10, 'Signed duration was not applied.');
+	$history = Container::get(MembershipChangeRepository::class)->getForUser($userId);
+	$check($history !== [] && $history[0]->toArray()['until'] !== null, 'The history did not store the expiry date.');
+	$check(rest_do_request($request)->get_status() === 400, 'A replayed notification was accepted.');
+	$check($memberships->getOneByUserIdAndLevelId($userId, $levelId)?->getUntil() == $until, 'A replay extended access.');
+}
+
+$existingId = wp_insert_user([
+	'user_login' => 'existing', 'user_email' => 'existing@example.test', 'user_pass' => wp_generate_password(), 'role' => 'subscriber',
+]);
+$request = new WP_REST_Request('POST', '/fapi/v1/callback');
+$body = ['time' => $now, 'id' => 104, 'security' => sha1($now . '104202604'), 'send_email' => '0'];
+foreach ([10, null] as $days) {
+	$query = ['level' => [$levelId]];
+	if ($days !== null) {
+		$query['days'] = $days;
+	}
+	$request->set_query_params($query);
+	$request->set_body($sign($body, $query));
+	$check(rest_do_request($request)->get_data()['success'] === true, 'An existing user could not receive membership.');
+	$membership = $memberships->getOneByUserIdAndLevelId($existingId, $levelId);
+	$check($membership !== null && $membership->isUnlimited() === ($days === null), 'Unexpected membership type.');
+	if ($days !== null) {
+		$check($membership->getRegistered()->diff($membership->getUntil())->days === 4, 'Wrong first installment duration.');
+	}
+	$check(!is_user_logged_in() && get_userdata($existingId)->roles === ['subscriber'], 'A notification changed the login or role.');
 }
 
 if ($failures !== []) {

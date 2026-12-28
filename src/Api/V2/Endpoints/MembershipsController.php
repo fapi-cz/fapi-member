@@ -18,6 +18,7 @@ use FapiMember\Model\Enums\UserPermission;
 use FapiMember\Model\Membership;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MembershipRepository;
+use FapiMember\Repository\NotificationRepository;
 use FapiMember\Repository\PageRepository;
 use FapiMember\Service\ApiService;
 use FapiMember\Service\EmailService;
@@ -275,10 +276,18 @@ class MembershipsController
 				}
 			}
 
-			if ($voucher !== null) {
-				$userData = $this->emailService->getEmailFromValidVoucher($body);
-			} elseif ($id !== null) {
-				$userData = $this->emailService->getEmailFromPaidInvoice($body);
+			if ($voucher !== null || $id !== null) {
+				$client = $this->apiService->getNotificationClient($body);
+				if ($client === null) {
+					$this->apiController->callbackError(['description' => 'Invalid membership notification.']);
+				}
+
+				if ($voucher !== null) {
+					$userData = $this->emailService->getEmailFromValidVoucher($body, $client);
+				} else {
+					$invoice = $client->getInvoice($id);
+					$userData = $this->emailService->getEmailFromInvoice($body, $invoice);
+				}
 			} elseif ($token !== null) {
 				$userData = $this->emailService->getEmailFromBodyWithValidToken($body);
 			} else {
@@ -295,34 +304,37 @@ class MembershipsController
 				], Alert::INVALID_EMAIL);
 			}
 
-			if ($id !== null && $days !== null) {
-				$invoice = $this->apiService->getInvoice($id);
-				$repaymentNumber = $invoice['repayment_number'] ?? 1;
-				$repaymentInvoices = $this->apiService->getAllInvoicesInRepayment($id);
-				$highestRepayment = 1;
+			$membershipDays = $days;
+			if ($id !== null && $days !== null && isset($invoice['partial_parent'])) {
+				$repayments = $client->getAllRepaymentInvoices((int) $invoice['partial_parent']);
+				$numbers = array_column($repayments['invoices'] ?? [], 'repayment_number');
+				if ($numbers === [] || (int) max($numbers) < 1) {
+					$this->apiController->callbackError(['description' => 'Error getting invoice installments.']);
+				}
 
-				if ($repaymentNumber !== 0 && $repaymentNumber !== null) {
-					foreach ($repaymentInvoices as $repaymentInvoice) {
-						if (
-							isset($repaymentInvoice['repayment_number']) &&
-							$repaymentInvoice['repayment_number'] > $highestRepayment
-						) {
-							$highestRepayment = $repaymentInvoice['repayment_number'];
-						}
-					}
+				$highestRepayment = (int) max($numbers);
+				$membershipDays = intdiv($days, $highestRepayment);
+				if ((int) ($invoice['repayment_number'] ?? 1) === 1) {
+					$membershipDays += $days % $highestRepayment;
+				}
+			}
 
-					$repaymentDays = intdiv($days, $highestRepayment);
-
-					if ($repaymentNumber === 1) {
-						$repaymentDays += $days % $highestRepayment;
-					}
-
-					$days = $repaymentDays;
+			$claim = null;
+			if ($id !== null || $voucher !== null) {
+				$claim = NotificationRepository::claim($id, $voucher, $levelIds, $days);
+				if ($claim === null) {
+					$this->apiController->callbackError(['description' => 'Could not reserve this membership notification.']);
 				}
 			}
 
 			$props = [];
-			$user = $this->userService->getOrCreateUser($userData, $props);
+			try {
+				$user = $this->userService->getOrCreateUser($userData, $props);
+			} finally {
+				if ($claim !== null && !isset($user)) {
+					delete_option($claim);
+				}
+			}
 
 			if ($user === null) {
 				$this->apiController->callbackError([
@@ -336,7 +348,7 @@ class MembershipsController
 					$props = $this->membershipService->createOrProlongMembershipByDays(
 						$user->getId(),
 						$levelId,
-						$days,
+						$membershipDays,
 					) + $props;
 				} else {
 					$props = $this->membershipService->createOrUpdateMembership(

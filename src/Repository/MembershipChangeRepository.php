@@ -35,7 +35,7 @@ class MembershipChangeRepository extends StatisticsRepository
 				level_id BIGINT(20) UNSIGNED NOT NULL,
 				timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 				registered TIMESTAMP NULL,
-				until TIMESTAMP NULL,
+				`until` TIMESTAMP NULL,
 				type VARCHAR(100) NOT NULL,
 				PRIMARY KEY  (id),
 				KEY idx_user_id (user_id),

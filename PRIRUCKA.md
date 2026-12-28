@@ -81,9 +81,9 @@ U nově vytvořené položky ověřte v anonymním okně, že se nepřihlášen�
 návštěvník k obsahu nedostane.
 
 Správce s oprávněním měnit nastavení webu prochází přes omezení celé stránky.
-Také **statická úvodní stránka webu se nepřesměruje**. Nástěnku s neveřejným
-obsahem proto umístěte na samostatnou stránku. Přílohy a některé interní typy
-obsahu editorů se v nabídce nezobrazují.
+Omezení platí i pro **statickou úvodní stránku webu**. Pokud ji zamknete,
+vyberte pro návštěvníky bez přístupu jinou, veřejně přístupnou stránku.
+Přílohy a některé interní typy obsahu editorů se v nabídce nezobrazují.
 
 Chcete-li na veřejné stránce ukázat členům lekci a ostatním nabídku ke koupi,
 omezujte jednotlivé bloky. U lekce zvolte zobrazení členům vybraných sekcí nebo
@@ -180,6 +180,8 @@ termínem. Pro pevné pořadí lekcí nechte tlačítko vypnuté.
    pro chybějící přístup. U přihlášeného člena a časově řízené úrovně se místo
    ní použije společná stránka pro dosud neodemčený obsah. Při více pravidlech
    rozhoduje o cíli první nalezené pravidlo. Bez cíle se otevře domovská stránka.
+   Pokud je zamčená samotná domovská stránka a chybí jiný cíl, host uvidí
+   přihlášení WordPressu a přihlášený uživatel bez přístupu zprávu o zamítnutí.
 3. Po přihlášení má přednost zapamatovaná stránka, pokud je přímo přiřazená
    k některému z platných členství. Pak následuje jediná společná cílová
    stránka dostupných členství, případně společná nástěnka. Při více různých
@@ -224,7 +226,7 @@ uživatelů s rolí člena nebo odběratele. Nedokládá dokončení lekce.
 | --- | --- |
 | Zaplaceno, ale členství chybí | E-mail kupujícího, cílový web, produkt, událost a podmínky pravidla ve FAPI. Před opakováním ověřte, zda už přístup nevznikl. |
 | Člen se přihlásí, ale stránka zůstává zamčená | Účet, začátek a konec, konkrétní úroveň, způsob odemčení a omezení nadřazeného bloku. |
-| Lekci vidí příliš mnoho lidí | Přiřazení k celé sekci, další zaškrtnuté možnosti, úvodní stránku, roli správce a sdílenou mezipaměť. |
+| Lekci vidí příliš mnoho lidí | Přiřazení k celé sekci, další zaškrtnuté možnosti, roli správce a sdílenou mezipaměť. |
 | Chybí zpráva | Existenci účtu před nákupem, volbu odesílání, správnou šablonu, odesílání pošty z WordPressu a nevyžádanou poštu příjemce. |
 | Tlačítko po delší době nefunguje | Přihlaste se znovu, načtěte čerstvou stránku s tlačítkem a ověřte platnost nadřazené sekce. Nesdílejte odkaz z tlačítka mezi uživateli. |
 

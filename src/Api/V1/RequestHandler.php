@@ -84,21 +84,8 @@ class RequestHandler
 
 	public function handleApiCallback(WP_REST_Request $request): array|WP_REST_Response
 	{
-		$params = $request->get_params();
-		$body = $request->get_body();
-		$data = [];
-		parse_str($body, $data);
-
-		if (isset($params['days'])) {
-			$data['days'] = $params['days'];
-		}
-
-		if (isset($params['level'])) {
-			$data['level'] = $params['level'];
-		}
-
 		try {
-			return $this->membershipsController->create($data);
+			return $this->membershipsController->create($this->getCallbackData($request));
 		} catch (ApiError $error) {
 			return $error->toResponse();
 		}
@@ -106,15 +93,19 @@ class RequestHandler
 
 	public function canReceiveCallback(WP_REST_Request $request): bool
 	{
-		parse_str($request->get_body() ?? '', $data);
+		$data = $this->getCallbackData($request);
 		if (isset($data['id']) || isset($data['voucher'])) {
-			return isset($data['security'], $data['time'])
-				&& filter_var($data['voucher'] ?? $data['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false
-				&& is_string($data['security']) && $data['security'] !== ''
-				&& filter_var($data['time'], FILTER_VALIDATE_INT) !== false;
+			return $this->apiService->getNotificationClient($data) !== null;
 		}
 
 		return $this->hasValidToken($request);
+	}
+
+	private function getCallbackData(WP_REST_Request $request): array
+	{
+		parse_str($request->get_body() ?? '', $data);
+
+		return array_intersect_key($request->get_query_params(), ['level' => true, 'days' => true]) + $data;
 	}
 
 	public function hasValidToken(WP_REST_Request $request): bool

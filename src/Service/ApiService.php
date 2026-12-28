@@ -63,75 +63,49 @@ class ApiService
 		update_option(OptionKey::API_CHECKED, $credentialsOk);
 	}
 
-	/** @return array<string> */
-	public function getLastErrors(): array
+	public function getNotificationClient(array $data): ApiClient|null
 	{
-		$lastErrors = [];
+		$positive = ['options' => ['min_range' => 1]];
+		if (isset($data['voucher']) === isset($data['id'])
+			|| filter_var($data['voucher'] ?? $data['id'], FILTER_VALIDATE_INT, $positive) === false
+			|| !is_string($data['security'] ?? null) || $data['security'] === ''
+			|| !is_string($data['member_signatures'] ?? null)
+			|| filter_var($data['time'] ?? null, FILTER_VALIDATE_INT, $positive) === false
+			|| abs(current_datetime()->getTimestamp() - (int) $data['time']) > 5 * MINUTE_IN_SECONDS
+			|| !is_array($data['level'] ?? null) || $data['level'] === []
+			|| (isset($data['days']) && filter_var($data['days'], FILTER_VALIDATE_INT, $positive) === false)
+			|| (isset($data['send_email']) && !in_array($data['send_email'], ['0', '1'], true))
+			|| array_diff(array_keys($data), ['id', 'voucher', 'time', 'security', 'member_signatures', 'level', 'days', 'send_email']) !== []
+		) {
+			return null;
+		}
 
-		foreach ($this->getApiClients() as $apiClient) {
-			$lastError = $apiClient->getLastError();
-
-			if ($lastError !== null) {
-				$lastErrors[$apiClient->getConnection()->getApiUser()][] = $lastError;
+		foreach ($data['level'] as $levelId) {
+			if (filter_var($levelId, FILTER_VALIDATE_INT, $positive) === false) {
+				return null;
 			}
 		}
 
-		return $lastErrors;
-	}
+		$signatures = explode(',', $data['member_signatures']);
+		unset($data['member_signatures']);
+		ksort($data);
+		$message = "fapi-member-v1\n" . untrailingslashit(get_site_url()) . "\n" . http_build_query($data, '', '&');
 
-	public function getVoucher(int $id): false|array
-	{
-		foreach ($this->getApiClients() as $apiClient) {
-			$response = $apiClient->getVoucher($id);
+		foreach ($this->getApiClients() as $client) {
+			$key = $client->getConnection()?->getApiKey();
+			if ($key === null || $key === '') {
+				continue;
+			}
 
-			if (is_array($response) && !isset($response['error'])) {
-				return $response;
+			$expected = hash_hmac('sha256', $message, $key);
+			foreach ($signatures as $signature) {
+				if (hash_equals($expected, $signature)) {
+					return $client;
+				}
 			}
 		}
 
-		return false;
-	}
-
-	public function getItemTemplate(string $code): false|array
-	{
-		foreach ($this->getApiClients() as $apiClient) {
-			$response = $apiClient->getItemTemplate($code);
-
-			if (is_array($response) && !isset($response['error'])) {
-				return $response;
-			}
-		}
-
-		return false;
-	}
-
-	public function getInvoice(int $id): false|array
-	{
-		foreach ($this->getApiClients() as $apiClient) {
-			$response = $apiClient->getInvoice($id);
-
-			if (is_array($response) && ! isset($response['error'])) {
-				return $response;
-			}
-		}
-
-		return false;
-	}
-
-	public function getAllInvoicesInRepayment(int $invoiceId): false|array
-	{
-		$invoice = $this->getInvoice($invoiceId);
-		$partialParent = (int) $invoice['partial_parent'];
-
-		foreach ($this->getApiClients() as $apiClient) {
-			$response = $apiClient->getAllRepaymentInvoices($partialParent);
-
-			if ($response !== false && isset($response['invoices']) && count($response['invoices']) > 0) {
-				return $response['invoices'];
-			}
-		}
-
-		return false;
+		return null;
 	}
 
 	public function checkCredentials(): bool

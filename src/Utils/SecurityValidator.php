@@ -23,7 +23,7 @@ final class SecurityValidator
 			$itemsSecurityHash .= md5($item['id'] . $item['name']);
 		}
 
-		return $expectedSecurity === sha1($time . $id . $number . $itemsSecurityHash);
+		return hash_equals(sha1($time . $id . $number . $itemsSecurityHash), $expectedSecurity);
 	}
 
 	public static function isVoucherSecurityValid(
@@ -39,7 +39,7 @@ final class SecurityValidator
 		$itemTemplateCode = isset($itemTemplate['code']) ? $itemTemplate['code'] : '';
 		$itemSecurityHash = md5($itemTemplateId . $itemTemplateCode);
 
-		return $expectedSecurity === sha1($time . $voucherId . $voucherCode . $itemSecurityHash);
+		return hash_equals(sha1($time . $voucherId . $voucherCode . $itemSecurityHash), $expectedSecurity);
 	}
 
 }

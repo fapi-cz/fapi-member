@@ -5,12 +5,15 @@ namespace FapiMember;
 // if uninstall.php is not called by WordPress, die
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
+use FapiMember\Repository\NotificationRepository;
 
 if (!defined('WP_UNINSTALL_PLUGIN')) {
 	die;
 }
 
 require_once __DIR__ . '/vendor/autoload.php';
+
+NotificationRepository::deleteBefore(PHP_INT_MAX);
 
 foreach ([
 	OptionKey::API_CHECKED,
