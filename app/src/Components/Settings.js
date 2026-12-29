@@ -73,8 +73,8 @@ function Settings() {
             <Alert/>
             {activeNavItem !== NavItemType.CONNECTION && (
                 <div className="fm-key-warning">
-                    <strong>Po aktualizaci na FAPI Member 2.4.2 znovu propojte web s FAPI</strong>
-                    <p>Z bezpečnostních důvodů potřebujete nový API klíč. Dokud ho ve FAPI neuložíte, nové nákupy ani prodloužení se do členství nepromítnou. Stávající přístupy zůstanou platné.</p>
+                    <strong>Při aktualizaci z verze starší než 2.4.2 znovu propojte web s FAPI</strong>
+                    <p>Pokud už používáte API klíč FAPI Member z verze 2.4.2, ponechte ho beze změny. Bez uloženého klíče se z bezpečnostních důvodů členství po zaplacení automaticky nezaloží ani neprodlouží. Stávající přístupy zůstanou platné.</p>
                     <button type="button" onClick={() => handleNavItemChange(NavItemType.CONNECTION, NavItemType.CONNECTION)}>
                         Nastavit propojení
                     </button>
