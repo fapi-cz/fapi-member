@@ -92,9 +92,9 @@ if (in_array($argv[1], ['partial-statistics', 'partial-upgrade'], true)) {
 }
 
 require 'wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
 $plugin = 'fapi-member/fapi-member.php';
 if ($argv[1] === 'activate') {
-	require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	add_filter('pre_http_request', static function (): never {
 		throw new RuntimeException('Unexpected HTTP request during activation.');
 	});
@@ -328,7 +328,9 @@ if ($testUnlockMigration) {
 		throw new RuntimeException("The level unlock must keep its original time and allow a retry after $phase.");
 	}
 	if ($finished) {
-		wp_set_option_autoload(OptionKey::LEGACY_STATISTICS_TABLES, false);
+		$tables = get_option(OptionKey::LEGACY_STATISTICS_TABLES);
+		delete_option(OptionKey::LEGACY_STATISTICS_TABLES);
+		add_option(OptionKey::LEGACY_STATISTICS_TABLES, $tables, '', false);
 	}
 	echo "Level unlock migration checks passed for $phase.\n";
 	exit;

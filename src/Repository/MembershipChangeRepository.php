@@ -43,6 +43,7 @@ class MembershipChangeRepository extends StatisticsRepository
 			) $charsetCollate;";
 
 		dbDelta($sql);
+		$this->invalidateCache();
 	}
 
 	public function addChange(MembershipChange $membershipChange): void
@@ -55,6 +56,7 @@ class MembershipChangeRepository extends StatisticsRepository
 			$this->tableName,
 			$membershipChange->toArray(),
 		);
+		$this->invalidateCache();
 	}
 
 	/** @return array<MembershipChange>*/
@@ -65,11 +67,11 @@ class MembershipChangeRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$results = $wpdb->get_results($wpdb->prepare(
+		$results = $this->cachedRows(__FUNCTION__, [$userId], fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT * FROM `' . esc_sql($this->tableName) . '`
 			WHERE user_id = %d ORDER BY timestamp DESC, id DESC',
 			$userId,
-		), ARRAY_A);
+		), ARRAY_A));
 
 		return $this->toEntities($results, true);
 	}
@@ -83,12 +85,12 @@ class MembershipChangeRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$results = $wpdb->get_results($wpdb->prepare(
+		$results = $this->cachedRows(__FUNCTION__, $ids, fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT * FROM `' . esc_sql($this->tableName) . '`
 			WHERE level_id IN (' . implode(', ', array_fill(0, count($ids), '%d')) . ')
 			ORDER BY timestamp DESC, id DESC',
 			$ids,
-		), ARRAY_A);
+		), ARRAY_A));
 
 		return $this->toEntities($results, true);
 	}
@@ -100,16 +102,17 @@ class MembershipChangeRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$result = $wpdb->get_row($wpdb->prepare(
+		$cutoff = $date->format(Format::DATE_TIME_BASIC);
+		$results = $this->cachedRows(__FUNCTION__, [$userId, $levelId, $cutoff], fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT * FROM `' . esc_sql($this->tableName) . '`
 			WHERE user_id = %d AND level_id = %d AND timestamp <= %s
 			ORDER BY timestamp DESC, id DESC LIMIT 1',
 			$userId,
 			$levelId,
-			$date->format(Format::DATE_TIME_BASIC),
-		), ARRAY_A);
+			$cutoff,
+		), ARRAY_A));
 
-		return $result === null ? null : new MembershipChange($result);
+		return $results === [] ? null : new MembershipChange($results[0]);
 	}
 
 	/** @return array<MembershipChange> */
@@ -125,7 +128,8 @@ class MembershipChangeRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$results = $wpdb->get_results($wpdb->prepare(
+		$parameters = array_merge([$timestamp->format(Format::DATE_TIME_BASIC)], $ids);
+		$results = $this->cachedRows(__FUNCTION__, $parameters, fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT t1.* FROM `' . esc_sql($this->tableName) . '` t1
 			JOIN (
 				SELECT user_id, level_id, MAX(timestamp) AS max_timestamp
@@ -134,8 +138,8 @@ class MembershipChangeRepository extends StatisticsRepository
 				GROUP BY user_id, level_id
 			) t2 ON t1.user_id = t2.user_id AND t1.level_id = t2.level_id AND t1.timestamp = t2.max_timestamp
 			ORDER BY t1.user_id, t1.level_id, t1.id DESC',
-			array_merge([$timestamp->format(Format::DATE_TIME_BASIC)], $ids),
-		), ARRAY_A);
+			$parameters,
+		), ARRAY_A));
 
 		return $this->toEntities($results);
 	}
@@ -153,7 +157,8 @@ class MembershipChangeRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$results = $wpdb->get_results($wpdb->prepare(
+		$parameters = array_merge([MembershipChangeType::CREATED], $ids, [MembershipChangeType::CREATED]);
+		$results = $this->cachedRows(__FUNCTION__, $parameters, fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT t1.* FROM `' . esc_sql($this->tableName) . '` t1
 			JOIN (
 				SELECT user_id, level_id, MIN(timestamp) AS min_timestamp
@@ -162,19 +167,15 @@ class MembershipChangeRepository extends StatisticsRepository
 				GROUP BY user_id, level_id
 			) t2 ON t1.user_id = t2.user_id AND t1.level_id = t2.level_id AND t1.timestamp = t2.min_timestamp
 			WHERE t1.type = %s ORDER BY t1.user_id, t1.level_id, t1.id',
-			array_merge([MembershipChangeType::CREATED], $ids, [MembershipChangeType::CREATED]),
-		), ARRAY_A);
+			$parameters,
+		), ARRAY_A));
 
 		return $this->toEntities($results);
 	}
 
 	/** @return array<MembershipChange>*/
-	private function toEntities(array|null $results, bool $allowMultiple = false): array
+	private function toEntities(array $results, bool $allowMultiple = false): array
 	{
-		if ($results === null) {
-			return [];
-		}
-
 		$entities = [];
 
 		foreach ($results as $result) {

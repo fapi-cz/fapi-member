@@ -4,6 +4,7 @@ namespace FapiMember\Service;
 
 use DateTimeImmutable;
 use FapiMember\Container\Container;
+use FapiMember\Library\SmartEmailing\Types\IntType;
 use FapiMember\Model\Enums\Format;
 use FapiMember\Model\Enums\Types\MembershipChangeType;
 use FapiMember\Model\Membership;
@@ -416,10 +417,14 @@ class StatisticsService
 			$dayEnd,
 		);
 
-		if (count($activityToday) < 1) {
+		if ($activityToday === null) {
+			return;
+		}
+
+		if ($activityToday === []) {
 			$this->memberActivityRepository->addActivity($user->getId());
 		} else {
-			$this->memberActivityRepository->updateActivity($user->getId());
+			$this->memberActivityRepository->updateActivity($user->getId(), IntType::extract($activityToday[0], 'id'));
 		}
 	}
 

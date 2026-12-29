@@ -4,6 +4,7 @@ namespace FapiMember;
 
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Keys\ScheduleKey;
+use FapiMember\Repository\StorageInspector;
 
 final class LegacyStorage
 {
@@ -46,13 +47,9 @@ final class LegacyStorage
 			return;
 		}
 
-		$keys = array_merge(array_keys(self::OPTIONS), array_values(self::OPTIONS));
-		$options = $wpdb->get_results($wpdb->prepare(
-			"SELECT option_name, option_value FROM $wpdb->options WHERE option_name IN ("
-				. implode(', ', array_fill(0, count($keys), '%s')) . ')',
-			$keys,
-		), OBJECT_K);
-		if ($options === null || $wpdb->last_error !== '') {
+		$storage = new StorageInspector($wpdb);
+		$options = $storage->readOptions(array_merge(array_keys(self::OPTIONS), array_values(self::OPTIONS)));
+		if ($options === null) {
 			self::$legacyTablesByPrefix[$wpdb->prefix] = [];
 			self::$failedOptionReads[$wpdb->prefix] = true;
 			foreach (self::OPTIONS as $newKey) {
@@ -67,7 +64,7 @@ final class LegacyStorage
 		}
 
 		unset(self::$failedOptionReads[$wpdb->prefix]);
-		$statisticsReady = self::preserveStatistics();
+		$statisticsReady = self::preserveStatistics($storage);
 		$unlockReady = self::migrateLevelUnlock();
 		$complete = $statisticsReady && $unlockReady;
 
@@ -76,7 +73,7 @@ final class LegacyStorage
 				continue;
 			}
 
-			if (!isset($options[$newKey]) && !add_option($newKey, maybe_unserialize($options[$oldKey]->option_value))) {
+			if (!isset($options[$newKey]) && !add_option($newKey, maybe_unserialize($options[$oldKey]))) {
 				add_filter('default_option_' . $newKey, static fn(mixed $default): mixed => get_option($oldKey, $default));
 				$complete = false;
 				continue;
@@ -137,15 +134,12 @@ final class LegacyStorage
 	{
 		global $wpdb;
 
-		$row = $wpdb->get_row($wpdb->prepare(
-			"SELECT option_value FROM $wpdb->options WHERE option_name = %s",
-			OptionKey::LEGACY_STATISTICS_TABLES,
-		));
-		if ($wpdb->last_error !== '') {
+		$options = (new StorageInspector($wpdb))->readOptions([OptionKey::LEGACY_STATISTICS_TABLES]);
+		if ($options === null) {
 			return [];
 		}
 
-		$legacyTables = $row === null ? [] : maybe_unserialize($row->option_value);
+		$legacyTables = maybe_unserialize($options[OptionKey::LEGACY_STATISTICS_TABLES] ?? []);
 		if (!is_array($legacyTables)) {
 			return [];
 		}
@@ -158,17 +152,14 @@ final class LegacyStorage
 		return $tables;
 	}
 
-	private static function preserveStatistics(): bool
+	private static function preserveStatistics(StorageInspector $storage): bool
 	{
 		global $wpdb;
 
 		$tables = [];
 		foreach (self::STATISTICS_COLUMNS as $name => $requiredColumns) {
-			$columns = $wpdb->get_col($wpdb->prepare(
-				'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
-				$wpdb->prefix . $name,
-			));
-			$tables[$name] = $wpdb->last_error === '' ? array_diff($requiredColumns, $columns) === [] : null;
+			$columns = $storage->getColumns($wpdb->prefix . $name);
+			$tables[$name] = $columns === null ? null : array_diff($requiredColumns, $columns) === [];
 		}
 
 		self::$legacyTablesByPrefix[$wpdb->prefix] = $tables;

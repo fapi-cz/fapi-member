@@ -33,6 +33,7 @@ class MemberActivityRepository extends StatisticsRepository
 			) $charsetCollate;";
 
 		dbDelta($sql);
+		$this->invalidateCache();
 	}
 
 	public function addActivity(int $userId): void
@@ -48,23 +49,23 @@ class MemberActivityRepository extends StatisticsRepository
 				'timestamp' => DateTimeHelper::getNow()->format(Format::DATE_TIME_BASIC),
 			],
 		);
+		$this->invalidateCache();
 	}
 
-	public function updateActivity(int $userId): void
+	public function updateActivity(int $userId, int $activityId): void
 	{
 		if ($this->tableName === null) {
 			return;
 		}
 
-		$now = DateTimeHelper::getNow();
-		$wpdb = $this->wpdb;
-		$wpdb->query($wpdb->prepare(
-			'UPDATE `' . esc_sql($this->tableName) . '`
-			SET timestamp = %s WHERE user_id = %d AND DATE(timestamp) = %s',
-			$now->format(Format::DATE_TIME_BASIC),
-			$userId,
-			$now->format(Format::DATE),
-		));
+		$this->wpdb->update(
+			$this->tableName,
+			['timestamp' => DateTimeHelper::getNow()->format(Format::DATE_TIME_BASIC)],
+			['id' => $activityId, 'user_id' => $userId],
+			['%s'],
+			['%d', '%d'],
+		);
+		$this->invalidateCache();
 	}
 
 	public function findLastActivity(int $userId): DateTimeImmutable|null
@@ -74,22 +75,22 @@ class MemberActivityRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		$timestamp = $wpdb->get_var($wpdb->prepare(
-			'SELECT MAX(timestamp) FROM `' . esc_sql($this->tableName) . '` WHERE user_id = %d',
+		$rows = $this->cachedRows(__FUNCTION__, [$userId], fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT MAX(timestamp) AS last_activity FROM `' . esc_sql($this->tableName) . '` WHERE user_id = %d',
 			$userId,
-		));
+		), ARRAY_A));
 
-		return DateTimeHelper::createOrNull($timestamp, Format::DATE_TIME_BASIC);
+		return DateTimeHelper::createOrNull($rows[0]['last_activity'] ?? null, Format::DATE_TIME_BASIC);
 	}
 
-	public function getOneForPeriod(int $userId, DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo): array
+	public function getOneForPeriod(int $userId, DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo): array|null
 	{
 		if ($this->tableName === null) {
-			return [];
+			return null;
 		}
 
 		$wpdb = $this->wpdb;
-		return $wpdb->get_results($wpdb->prepare(
+		$rows = $this->wpdb->get_results($wpdb->prepare(
 			'SELECT * FROM `' . esc_sql($this->tableName) . '`
 			WHERE user_id = %d AND timestamp BETWEEN %s AND %s
 			ORDER BY timestamp DESC, id DESC LIMIT 1',
@@ -97,6 +98,8 @@ class MemberActivityRepository extends StatisticsRepository
 			$dateFrom->format(Format::DATE_TIME_BASIC),
 			$dateTo->format(Format::DATE_TIME_BASIC),
 		), ARRAY_A);
+
+		return $this->wpdb->last_error === '' ? $rows : null;
 	}
 
 	public function getAllForPeriod(DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo): array
@@ -106,13 +109,15 @@ class MemberActivityRepository extends StatisticsRepository
 		}
 
 		$wpdb = $this->wpdb;
-		return $wpdb->get_results($wpdb->prepare(
+		$from = $dateFrom->format(Format::DATE_TIME_BASIC);
+		$to = $dateTo->format(Format::DATE_TIME_BASIC);
+		return $this->cachedRows(__FUNCTION__, [$from, $to], fn() => $this->wpdb->get_results($wpdb->prepare(
 			'SELECT * FROM `' . esc_sql($this->tableName) . '` WHERE id IN (
 				SELECT MAX(id) FROM `' . esc_sql($this->tableName) . '`
 				WHERE timestamp BETWEEN %s AND %s GROUP BY user_id
 			)',
-			$dateFrom->format(Format::DATE_TIME_BASIC),
-			$dateTo->format(Format::DATE_TIME_BASIC),
-		), ARRAY_A);
+			$from,
+			$to,
+		), ARRAY_A));
 	}
 }

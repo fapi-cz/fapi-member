@@ -463,11 +463,44 @@ foreach ([[$levelId, $sectionId], []] as $filterIds) {
 	}
 }
 $activity = Container::get(MemberActivityRepository::class);
-$activity->addActivity($userId);
-$activity->updateActivity($userId);
-$check(count($activity->getOneForPeriod($userId, $cutoff->modify('-2 days'), $cutoff)) === 1, 'Expected one daily activity.');
-$ids = array_column($activity->getAllForPeriod($cutoff->modify('-2 days'), $cutoff), 'user_id');
-$check(in_array($userId, array_map('intval', $ids), true), 'Active user missing from the reporting period.');
+$start = $cutoff->modify('-2 days');
+$check($activity->getAllForPeriod($start, $cutoff) === [], 'Unexpected activity before the first visit.');
+$queries = $wpdb->num_queries;
+$check($activity->getAllForPeriod($start, $cutoff) === [] && $wpdb->num_queries === $queries, 'Empty activity was not cached.');
+wp_set_current_user($userId);
+$statistics = Container::get(StatisticsService::class);
+$statistics->handleUserActive();
+$visits = $activity->getAllForPeriod($start, $cutoff);
+$check(array_map('intval', array_column($visits, 'user_id')) === [$userId], 'An insert must invalidate cached empty activity.');
+$queries = $wpdb->num_queries;
+$check(
+	(new MemberActivityRepository())->getAllForPeriod($start, $cutoff) === $visits && $wpdb->num_queries === $queries,
+	'Repeated activity read missed the cache.',
+);
+$statistics->handleUserActive();
+$queries = $wpdb->num_queries;
+$check(
+	count($activity->getAllForPeriod($start, $cutoff)) === 1 && $wpdb->num_queries > $queries,
+	'An update must invalidate cached activity.',
+);
+$failRead = static function (string $sql) use ($wpdb): string {
+	if (str_starts_with($sql, 'SELECT') && str_contains($sql, $wpdb->prefix . 'fapi_member_activity')) {
+		$wpdb->flush();
+		$wpdb->last_error = 'Simulated activity read failure.';
+		return '';
+	}
+	return $sql;
+};
+add_filter('query', $failRead);
+$statistics->handleUserActive();
+$check($activity->findLastActivity($userId) === null, 'Unexpected activity on a failed read.');
+remove_filter('query', $failRead);
+wp_set_current_user(0);
+$check($activity->findLastActivity($userId) !== null, 'A failed read must not be cached.');
+$check(count($activity->getAll()) === 1, 'A repeat visit or failed lookup must not create another daily activity.');
+$history = $changes->getForUser($userId);
+$changes->addChange($history[0]);
+$check(count($changes->getForUser($userId)) === count($history) + 1, 'An insert must invalidate cached membership history.');
 
 $preventExpiry = static fn($result, $event) => $event->hook === ScheduleKey::EXPIRE_NOTIFICATION ? false : $result;
 add_filter('pre_schedule_event', $preventExpiry, 10, 2);
