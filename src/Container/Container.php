@@ -20,7 +20,7 @@ class Container
 			if (class_exists($name)) {
         		self::$instances[$name] = new $name();
 			} else {
-				throw new Exception("Service not found: " . $name);
+				throw new Exception('Service not found: ' . esc_html($name));
 			}
         }
 

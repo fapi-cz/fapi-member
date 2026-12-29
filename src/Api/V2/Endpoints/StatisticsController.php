@@ -11,7 +11,6 @@ use FapiMember\Model\Enums\Format;
 use FapiMember\Model\Enums\Types\RequestMethodType;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
-use FapiMember\Service\ApiService;
 use FapiMember\Service\StatisticsService;
 use FapiMember\Utils\DateTimeHelper;
 use WP_REST_Request;
@@ -28,7 +27,6 @@ class StatisticsController
 		$this->membershipChangeRepository = Container::get(MembershipChangeRepository::class);
 		$this->memberActivityRepository = Container::get(MemberActivityRepository::class);
 		$this->statisticsService = Container::get(StatisticsService::class);
-		$this->apiService = Container::get(ApiService::class);
 		$this->apiController = Container::get(ApiController::class);
 	}
 

@@ -3,7 +3,7 @@
 
 	const { createElement, Fragment, useEffect, useState } = window.vendor.React;
 	const { addAction, addFilter } = window.vendor.wp.hooks;
-	const config = window.fapiMemberDivi5;
+	const config = window.fapi_member_divi5;
 	const supportsModule = (name) => name.startsWith('divi/') || name === 'fapi-member/form';
 
 	addFilter('divi.moduleLibrary.moduleAttributes', 'fapi-member', (attributes, metadata) => {

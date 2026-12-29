@@ -1,54 +1,47 @@
 <?php
 
-
-
 namespace FapiMember\Repository;
 
 use DateTimeImmutable;
 use FapiMember\Model\Enums\Format;
-use FapiMember\Model\MembershipChange;
 use FapiMember\Utils\DateTimeHelper;
-use wpdb;
 
-class MemberActivityRepository extends Repository
+class MemberActivityRepository extends StatisticsRepository
 {
-	private wpdb $wpdb;
-	private string $tableName;
-
 	public function __construct()
 	{
-		require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-		global $wpdb;
-
-		$this->wpdb = $wpdb;
-		$this->tableName = $this->wpdb->prefix . 'fm_member_activity';
-	}
-
-	public function tableExists(): bool
-	{
-		return $this->wpdb->get_var("SHOW TABLES LIKE '$this->tableName'") == $this->tableName;
+		parent::__construct('fm_member_activity', 'fapi_member_activity');
 	}
 
 	public function createTableIfNeeded(): void
 	{
-    	$charset_collate = $this->wpdb->get_charset_collate();
+		if ($this->tableName === null) {
+			return;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$charsetCollate = $this->wpdb->get_charset_collate();
 
 		$sql = "
-			CREATE TABLE IF NOT EXISTS $this->tableName (
+			CREATE TABLE $this->tableName (
 				id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 				user_id BIGINT(20) UNSIGNED NOT NULL,
 				timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-				PRIMARY KEY (id),
-				INDEX idx_user_id (user_id),
-				INDEX idx_timestamp (timestamp)
-			);
-		) $charset_collate;";
+				PRIMARY KEY  (id),
+				KEY idx_user_id (user_id),
+				KEY idx_timestamp (timestamp)
+			) $charsetCollate;";
 
-    	dbDelta($sql);
+		dbDelta($sql);
+		$this->invalidateCache();
 	}
 
 	public function addActivity(int $userId): void
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$this->wpdb->insert(
 			$this->tableName,
 			[
@@ -56,122 +49,75 @@ class MemberActivityRepository extends Repository
 				'timestamp' => DateTimeHelper::getNow()->format(Format::DATE_TIME_BASIC),
 			],
 		);
+		$this->invalidateCache();
 	}
 
-	public function updateActivity(int $userId): void
+	public function updateActivity(int $userId, int $activityId): void
 	{
-		$sql = $this->wpdb->prepare("
-			UPDATE $this->tableName 
-     		SET timestamp = %s 
-     		WHERE user_id = %d 
-     		AND DATE(timestamp) = %s",
-			DateTimeHelper::getNow()->format(Format::DATE_TIME_BASIC),
-			$userId,
-			DateTimeHelper::getNow()->format(Format::DATE)
-		);
+		if ($this->tableName === null) {
+			return;
+		}
 
-		$this->wpdb->query($sql);
+		$this->wpdb->update(
+			$this->tableName,
+			['timestamp' => DateTimeHelper::getNow()->format(Format::DATE_TIME_BASIC)],
+			['id' => $activityId, 'user_id' => $userId],
+			['%s'],
+			['%d', '%d'],
+		);
+		$this->invalidateCache();
 	}
 
-	/** @return array<MembershipChange>*/
 	public function findLastActivity(int $userId): DateTimeImmutable|null
 	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE user_id = %d
-			ORDER BY timestamp DESC, id DESC
-			LIMIT 1;
-		", $userId);
-
-		$result = $this->wpdb->get_row($query, ARRAY_A);
-
-		if ($result === null) {
+		if ($this->tableName === null) {
 			return null;
 		}
 
-		return DateTimeHelper::createOrNull($result['timestamp'], Format::DATE_TIME_BASIC);
+		$wpdb = $this->wpdb;
+		$rows = $this->cachedRows(__FUNCTION__, [$userId], fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT MAX(timestamp) AS last_activity FROM `' . esc_sql($this->tableName) . '` WHERE user_id = %d',
+			$userId,
+		), ARRAY_A));
+
+		return DateTimeHelper::createOrNull($rows[0]['last_activity'] ?? null, Format::DATE_TIME_BASIC);
 	}
 
-	public function getOneForPeriod(int $userId, DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo)
+	public function getOneForPeriod(int $userId, DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo): array|null
 	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE user_id = %d
-			AND timestamp >= %s
-			AND timestamp <= %s
-			GROUP BY user_id
-			;
-		",
-			[
-				$userId,
-				$dateFrom->format(Format::DATE_TIME_BASIC),
-				$dateTo->format(Format::DATE_TIME_BASIC),
-			],
-		);
+		if ($this->tableName === null) {
+			return null;
+		}
 
-		$results = $this->wpdb->get_results($query, ARRAY_A);
+		$wpdb = $this->wpdb;
+		$rows = $this->wpdb->get_results($wpdb->prepare(
+			'SELECT * FROM `' . esc_sql($this->tableName) . '`
+			WHERE user_id = %d AND timestamp BETWEEN %s AND %s
+			ORDER BY timestamp DESC, id DESC LIMIT 1',
+			$userId,
+			$dateFrom->format(Format::DATE_TIME_BASIC),
+			$dateTo->format(Format::DATE_TIME_BASIC),
+		), ARRAY_A);
 
-		return $results;
+		return $this->wpdb->last_error === '' ? $rows : null;
 	}
 
-	public function getAllForPeriod(DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo)
+	public function getAllForPeriod(DateTimeImmutable $dateFrom, DateTimeImmutable $dateTo): array
 	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE timestamp >= %s
-			AND timestamp <= %s
-			GROUP BY user_id
-			;
-		",
-			[
-				$dateFrom->format(Format::DATE_TIME_BASIC),
-				$dateTo->format(Format::DATE_TIME_BASIC),
-			],
-		);
-
-		$results = $this->wpdb->get_results($query, ARRAY_A);
-
-		return $results;
-	}
-
-	/** @return array<MembershipChange>*/
-	private function toEntities(array|null $results, bool $allowMultiple = false): array
-	{
-		if ($results === null) {
+		if ($this->tableName === null) {
 			return [];
 		}
 
-		$entities = [];
-
-		foreach ($results as $result) {
-			$change = new MembershipChange($result);
-
-			if ($allowMultiple) {
-				$entities[] = $change;
-				continue;
-			}
-			$entities[$change->getLevelId() . '-' . $change->getUserId()] = $change;
-		}
-
-		return $entities;
+		$wpdb = $this->wpdb;
+		$from = $dateFrom->format(Format::DATE_TIME_BASIC);
+		$to = $dateTo->format(Format::DATE_TIME_BASIC);
+		return $this->cachedRows(__FUNCTION__, [$from, $to], fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT * FROM `' . esc_sql($this->tableName) . '` WHERE id IN (
+				SELECT MAX(id) FROM `' . esc_sql($this->tableName) . '`
+				WHERE timestamp BETWEEN %s AND %s GROUP BY user_id
+			)',
+			$from,
+			$to,
+		), ARRAY_A));
 	}
-
-	public function getAll()
-	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName;
-		");
-
-		$result = $this->wpdb->get_results($query, ARRAY_A);
-
-		return $result;
-	}
-
-	public function dropTable()
-	{
-		$sql = "DROP TABLE IF EXISTS $this->tableName";
-
-		$this->wpdb->query($sql);
-	}
-
 }

@@ -1,6 +1,6 @@
 @import "vars";
 
-.member-content {
+:where(#fapi-member-settings) .member-content {
   padding: 10px;
   height: 100%;
 

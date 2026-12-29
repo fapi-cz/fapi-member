@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import 'Styles/settings.css';
 import 'Styles/global.css';
+import 'Styles/connection.css';
 
 import Navigation from './Navigation/Navigation';
 import SubNavigation from './Navigation/SubNavigation';
@@ -70,6 +71,15 @@ function Settings() {
     return (
         <div>
             <Alert/>
+            {activeNavItem !== NavItemType.CONNECTION && (
+                <div className="fm-key-warning">
+                    <strong>Po aktualizaci na FAPI Member 2.4.2 znovu propojte web s FAPI</strong>
+                    <p>Z bezpečnostních důvodů potřebujete nový API klíč. Dokud ho ve FAPI neuložíte, nové nákupy ani prodloužení se do členství nepromítnou. Stávající přístupy zůstanou platné.</p>
+                    <button type="button" onClick={() => handleNavItemChange(NavItemType.CONNECTION, NavItemType.CONNECTION)}>
+                        Nastavit propojení
+                    </button>
+                </div>
+            )}
 
             <div className="fm-settings">
                     <a className="fapi-logo" href="https://web.fapi.cz">

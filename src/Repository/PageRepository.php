@@ -3,7 +3,6 @@
 namespace FapiMember\Repository;
 
 use FapiMember\Container\Container;
-use FapiMember\Library\Nette\Utils\Json;
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Page;
@@ -120,25 +119,24 @@ class PageRepository extends Repository
 
 	public function updatePagesForLevel(int $levelId, array $pagesData): array
 	{
-		$pagesData = array_values(array_unique($pagesData));
 		$pages = [];
 		$cpts = [];
 
 		foreach ($pagesData as $pageData) {
-			if (gettype($pageData) === 'string') {
-				$cpts[] = $pageData;
-			} elseif (gettype($pageData) === 'integer') {
-				$pages[] = $pageData;
+			if (is_string($pageData)) {
+				$cpts[$pageData] = $pageData;
+			} elseif (is_int($pageData)) {
+				$pages[$pageData] = $pageData;
 			}
 		}
 
-		$this->updateTermMeta($levelId, $this->key, json_encode($pages));
+		$this->updateTermMeta($levelId, $this->key, json_encode(array_values($pages)));
 
 		$allStoredPostTypes = get_option(OptionKey::POST_TYPES, array());
-		$allStoredPostTypes[$levelId] = $cpts;
+		$allStoredPostTypes[$levelId] = array_values($cpts);
 		update_option(OptionKey::POST_TYPES, $allStoredPostTypes);
 
-		return Json::decode($this->getTermMeta($levelId, $this->key));
+		return json_decode($this->getTermMeta($levelId, $this->key), null, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
 	}
 
 	public function getPageUrlById(int|null $pageId): string|null

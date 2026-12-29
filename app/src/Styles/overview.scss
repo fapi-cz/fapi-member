@@ -1,6 +1,6 @@
 @import "vars";
 
-.content-overview {
+:where(#fapi-member-settings) .content-overview {
   padding: 10px;
   display: grid;
   grid-template-columns: auto max-content;

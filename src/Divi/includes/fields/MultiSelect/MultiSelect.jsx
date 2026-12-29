@@ -3,7 +3,7 @@ import React, { Component, useState } from 'react';
 
 class MultiSelect extends Component
 {
-  static slug = 'fmd_multi_select';
+  static slug = 'fapi_member_multi_select';
 
   render() {
     const options = Object.values(this.props.fieldDefinition.options);
@@ -24,7 +24,7 @@ class MultiSelect extends Component
     };
 
     return(
-      <div className="multi-select">
+      <div className="fapi-member-multi-select">
           {options.map((option) => (
               <div key={option.id}>
                 <input
@@ -32,12 +32,12 @@ class MultiSelect extends Component
                     type="checkbox"
                     value={option.id}
                     defaultChecked={selected.includes(option.id)}
-                    id={'fm-level-' + option.id}
-                    name={'fm-level-' + option.id}
+                    id={'fapi-member-level-' + option.id}
+                    name={'fapi-member-level-' + option.id}
                     onChange={() => handleSelectChange(option.id)}
                 />
                 <label
-                    htmlFor={'fm-level-' + option.id}
+                    htmlFor={'fapi-member-level-' + option.id}
                 >
                   {option.name}
                 </label>

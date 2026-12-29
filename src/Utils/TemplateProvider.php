@@ -21,7 +21,7 @@ class TemplateProvider
 	public function displayCurrentTemplate(): void
 	{
 		if (!current_user_can(UserPermission::REQUIRED_CAPABILITY)) {
-			wp_die( __( 'You do not have sufficient permissions to access this page.' ) );
+			wp_die(esc_html__('You do not have sufficient permissions to access this page.', 'fapi-member'));
 		}
 
 		$subpage = $this->findSubpage();
@@ -31,7 +31,7 @@ class TemplateProvider
 
 	public function findSubpage(): string
 	{
-		$subpage = (isset($_GET['subpage'])) ? $this->sanitizeSubpage($_GET['subpage']) : null;
+		$subpage = $this->sanitizeSubpage(filter_input(INPUT_GET, 'subpage', FILTER_SANITIZE_FULL_SPECIAL_CHARS));
 
 		if (!$subpage) {
 			return 'index';

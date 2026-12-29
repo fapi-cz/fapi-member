@@ -18,7 +18,7 @@ abstract class ExtractableHelpers
         if (\is_array($data)) {
             return self::extractValueFromArray($data, $key);
         }
-        throw InvalidTypeException::typesError(['array', \ArrayAccess::class], $data);
+        throw new InvalidTypeException('Expected an array or ArrayAccess.');
     }
     /**
      * @param array<mixed>|\ArrayAccess<mixed, mixed>|mixed $data
@@ -31,7 +31,7 @@ abstract class ExtractableHelpers
         if (\is_array($data)) {
             return self::extractValueFromArrayOrNull($data, $key);
         }
-        throw InvalidTypeException::typesError(['array', \ArrayAccess::class], $data);
+        throw new InvalidTypeException('Expected an array or ArrayAccess.');
     }
     /**
      * @param array<mixed> $data
@@ -39,7 +39,7 @@ abstract class ExtractableHelpers
     private static function extractValueFromArray(array $data, string $key): mixed
     {
         if (!\array_key_exists($key, $data)) {
-            throw InvalidTypeException::missingKey($key);
+            throw InvalidTypeException::missingKey(esc_html($key));
         }
         return $data[$key];
     }
@@ -49,7 +49,7 @@ abstract class ExtractableHelpers
     private static function extractValueFromArrayAccess(ArrayAccess $data, string $key): mixed
     {
         if (!$data->offsetExists($key)) {
-            throw InvalidTypeException::missingKey($key);
+            throw InvalidTypeException::missingKey(esc_html($key));
         }
         return $data->offsetGet($key);
     }

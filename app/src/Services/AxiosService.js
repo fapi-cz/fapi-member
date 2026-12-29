@@ -18,7 +18,7 @@ class AxiosService {
 			...this.config,
 			headers: {
 				...this.config.headers,
-				'X-WP-Nonce': window.apiInternalAccessNonce,
+				'X-WP-Nonce': window.fapi_member_admin.nonce,
 			},
 		};
 	}
@@ -50,7 +50,7 @@ class AxiosService {
 			throw error;
 		  });
 
-		return responseData;
+		return responseData === '' ? null : responseData;
 	}
 
 	async postRequest(url, data)
@@ -69,13 +69,12 @@ class AxiosService {
 		  });
 
 
-		return responseData;
+		return responseData === '' ? null : responseData;
 	}
 
 	handleAlert(alert) {
 		if (alert?.type === 'error' || alert?.type === 'success' || alert?.type === 'warning') {
-			sessionStorage.setItem('fmLastAlertMessage', alert.message);
-			sessionStorage.setItem('fmLastAlertType', alert.type);
+			AlertService.rememberAlert(alert.message, alert.type);
 			AlertService.showAlert(alert.message, alert.type);
 		}
 	}

@@ -297,7 +297,7 @@ class Strings
      */
     public static function length(string $s): int
     {
-        return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen(utf8_decode($s));
+        return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : preg_match_all('/[^\x80-\xbf]/', $s);
     }
     /**
      * Removes all left and right side spaces (or the characters passed as second argument) from a UTF-8 encoded string.

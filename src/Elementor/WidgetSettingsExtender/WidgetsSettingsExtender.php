@@ -3,6 +3,8 @@
 namespace FapiMember\Elementor\WidgetSettingsExtender;
 
 use Elementor\Controls_Manager;
+use FapiMember\Container\Container;
+use FapiMember\Repository\LevelRepository;
 
 final class WidgetsSettingsExtender
 {
@@ -76,14 +78,12 @@ final class WidgetsSettingsExtender
 	 * @return array<mixed>
 	 */
 	private static function getLevels() {
-		global $levelRepository;
-
 		if (self::$sections !== null) {
 			return self::$sections;
 		}
 
 		self::$sections = [];
-		$sections  = $levelRepository->getAllSections();
+		$sections = Container::get(LevelRepository::class)->getAllSections();
 
 		foreach ($sections as $section) {
 			self::$sections[$section->getId()] = $section->getName();

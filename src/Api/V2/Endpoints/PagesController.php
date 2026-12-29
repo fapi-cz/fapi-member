@@ -80,7 +80,7 @@ class PagesController
 	}
 
 
-	public function updatePagesForLevel(WP_REST_Request $request): bool
+	public function updatePagesForLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -98,10 +98,10 @@ class PagesController
 			]);
 		}
 
-		$this->apiController->callbackSettingsSaved();
+		return $this->apiController->callbackSettingsSaved();
 	}
 
-	public function addPagesToLevel(WP_REST_Request $request): bool
+	public function addPagesToLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -119,7 +119,7 @@ class PagesController
 			]);
 		}
 
-		$this->apiController->callbackSettingsSaved($data);
+		return $this->apiController->callbackSettingsSaved($data);
 	}
 
 	public function getServicePagesByLevel(WP_REST_Request $request): array
@@ -137,7 +137,7 @@ class PagesController
 
 	}
 
-	public function updateServicePagesForLevel(WP_REST_Request $request): void
+	public function updateServicePagesForLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -165,12 +165,13 @@ class PagesController
 			]);
 		}
 
-		$this->apiController->callbackSettingsSaved();
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 	public function getCommonPagesByLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
+		$this->apiController->checkOptionsAvailable();
 
 		return [
 			SettingsKey::LOGIN_PAGE => $this->pageRepository->getCommonLoginPageId(),
@@ -180,9 +181,10 @@ class PagesController
 
 	}
 
-	public function updateCommonPagesForLevel(WP_REST_Request $request): void
+	public function updateCommonPagesForLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
+		$this->apiController->checkOptionsAvailable();
 		$body = json_decode($request->get_body(), true);
 
 		$pages = [];
@@ -208,7 +210,7 @@ class PagesController
 			]);
 		}
 
-		$this->apiController->callbackSettingsSaved();
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 

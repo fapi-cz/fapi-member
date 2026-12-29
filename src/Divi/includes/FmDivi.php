@@ -1,6 +1,10 @@
 <?php
 
-class FMD_FmDivi extends DiviExtension {
+if (!defined('ABSPATH')) {
+	exit;
+}
+
+final class FapiMember_DiviExtension extends DiviExtension {
 
 	/**
 	 * The gettext domain for the extension's translations.
@@ -9,7 +13,7 @@ class FMD_FmDivi extends DiviExtension {
 	 *
 	 * @var string
 	 */
-	public $gettext_domain = 'fmd-fm-divi';
+	public $gettext_domain = 'fapi-member';
 
 	/**
 	 * The extension's WP Plugin name.
@@ -18,7 +22,7 @@ class FMD_FmDivi extends DiviExtension {
 	 *
 	 * @var string
 	 */
-	public $name = 'fm-divi';
+	public $name = 'fapi-member-divi';
 
 	/**
 	 * The extension's version
@@ -27,15 +31,13 @@ class FMD_FmDivi extends DiviExtension {
 	 *
 	 * @var string
 	 */
-	public $version = '1.0.0';
+	public $version = FAPI_MEMBER_PLUGIN_VERSION;
 
 	/**
-	 * FMD_FmDivi constructor.
-	 *
 	 * @param string $name
 	 * @param array  $args
 	 */
-	public function __construct( $name = 'fm-divi', $args = array() ) {
+	public function __construct( $name = 'fapi-member-divi', $args = array() ) {
 		$this->plugin_dir     = plugin_dir_path( __FILE__ );
 		$this->plugin_dir_url = plugin_dir_url( $this->plugin_dir );
 
@@ -43,4 +45,4 @@ class FMD_FmDivi extends DiviExtension {
 	}
 }
 
-new FMD_FmDivi;
+new FapiMember_DiviExtension();

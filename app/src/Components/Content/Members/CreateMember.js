@@ -100,7 +100,7 @@ function CreateMember({member, setActiveMember, hidden = false}) {
         setFormData({
           ...formData,
           level: levelToAdd?.id || null,
-          [e.target.name]: e.target.value !== 'on' ? e.target.value : e.target.checked,
+          [e.target.name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value,
         });
     };
 
@@ -187,6 +187,7 @@ function CreateMember({member, setActiveMember, hidden = false}) {
                           <div className={'fm-checkbox-container'}>
                               <Checkbox
                                 id={'send_email'}
+                                checked={formData.send_email}
                                 small={true}
                               />
                               <label htmlFor={'send_email'}>Odeslat e-mail po registraci</label>

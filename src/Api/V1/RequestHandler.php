@@ -2,47 +2,51 @@
 
 namespace FapiMember\Api\V1;
 
+use FapiMember\Api\ApiError;
 use FapiMember\Api\V2\Endpoints\MembershipsController;
 use FapiMember\Container\Container;
-use FapiMember\FapiMemberPlugin;
-use FapiMember\Model\Enums\Keys\OptionKey;
+use FapiMember\Model\Enums\UserPermission;
+use FapiMember\Model\MemberLevel;
 use FapiMember\Repository\LevelRepository;
+use FapiMember\Repository\MembershipKeyRepository;
 use FapiMember\Service\ApiService;
-use FapiMember\Service\EmailService;
-use FapiMember\Service\LevelService;
-use FapiMember\Service\MembershipService;
-use FapiMember\Service\UserService;
-use Throwable;
 use WP_REST_Request;
+use WP_REST_Response;
 
 class RequestHandler
 {
 	private ApiService $apiService;
-	private LevelService $levelService;
 	private LevelRepository $levelRepository;
 	private MembershipsController $membershipsController;
 
 	public function __construct()
 	{
 		$this->apiService = Container::get(ApiService::class);
-		$this->levelService = Container::get(LevelService::class);
 		$this->levelRepository = Container::get(LevelRepository::class);
 		$this->membershipsController = Container::get(MembershipsController::class);
 	}
 
-	public function handleApiSections(WP_REST_Request $request): void
+	public function handleApiSections(WP_REST_Request $request): array
 	{
 		$sections = $this->levelRepository->getAllSections();
+		$canManage = current_user_can(UserPermission::REQUIRED_CAPABILITY);
 		$array = [];
 
 		foreach ($sections as $section) {
-			$array[] = $section->toArray();
+			$array[] = $canManage ? $section->toArray() : [
+				'id' => $section->getId(),
+				'name' => $section->getName(),
+				'levels' => array_map(
+					static fn(MemberLevel $level): array => ['id' => $level->getId(), 'name' => $level->getName()],
+					$section->getLevels(),
+				),
+			];
 		}
 
-		wp_send_json($array);
+		return $array;
 	}
 
-	public function handleApiSectionsSimple(WP_REST_Request $request): void
+	public function handleApiSectionsSimple(WP_REST_Request $request): array
 	{
 		$params = $request->get_query_params();
 		$limit = null;
@@ -76,61 +80,76 @@ class RequestHandler
 			}
 		}
 
-		wp_send_json($simplifiedSections);
+		return $simplifiedSections;
 	}
 
-	public function handleApiCallback(WP_REST_Request $request): void
+	public function handleApiCallback(WP_REST_Request $request): array|WP_REST_Response
 	{
-		$params = $request->get_params();
-		$body = $request->get_body();
-		$data = [];
-		parse_str($body, $data);
+		try {
+			$integration = $this->getIntegration($request);
+			if ($integration === null) {
+				throw new ApiError(['description' => 'Invalid membership key.'], 401);
+			}
 
-		if (isset($params['days'])) {
-			$data['days'] = $params['days'];
+			$data = $this->getCallbackData($request);
+			if (array_diff(array_keys($data), ['event_id', 'level', 'days', 'email', 'first_name', 'last_name', 'send_email']) !== []
+				|| !is_string($data['event_id'] ?? null)
+				|| !preg_match('/^[a-zA-Z0-9._:-]{1,160}$/D', $data['event_id'])
+				|| !is_string($data['email'] ?? null)
+				|| (isset($data['days']) && (is_bool($data['days']) || filter_var(
+					$data['days'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]],
+				) === false))
+				|| (isset($data['send_email']) && !in_array($data['send_email'], [0, 1, '0', '1', 'true', 'false', true, false], true))
+			) {
+				throw new ApiError(['description' => 'Invalid membership data. Supply a stable event_id, email and level.']);
+			}
+
+			return $this->membershipsController->create($data, $integration);
+		} catch (ApiError $error) {
+			return $error->toResponse();
 		}
-
-		if (isset($params['level'])) {
-			$data['level'] = $params['level'];
-		}
-
-		$this->membershipsController->create($data, false);
 	}
 
-	public function handleApiCheckConnectionCallback(WP_REST_Request $request) {
-		$body = $request->get_body();
-		$data = [];
-		parse_str($body, $data);
-
-		$token = get_option(OptionKey::TOKEN);
-
-		if (!isset($data['token'])) {
-			$this->apiService->callbackError([
-				'class' => self::class,
-				'description' => 'Missing token.',
-			]);
-		}
-
-		if ($token !== $data['token']) {
-			$this->apiService->callbackError([
-				'class' => self::class,
-				'description' => 'Invalid token provided. Check token correctness.',
-			]);
-		}
-
-		wp_send_json_success();
-	}
-
-	public function handleApiUsernamesCallback(WP_REST_Request $request): void
+	public function hasValidToken(WP_REST_Request $request): bool
 	{
-		$credentials = json_decode(get_option(OptionKey::API_CREDENTIALS));
-		foreach ($credentials as $credential) {
+		return $this->getIntegration($request) !== null;
+	}
+
+	private function getCallbackData(WP_REST_Request $request): array
+	{
+		if ($request->is_json_content_type()) {
+			$data = $request->get_json_params() ?? [];
+		} else {
+			parse_str($request->get_body() ?? '', $data);
+		}
+
+		if (!is_array($data)) {
+			throw new ApiError(['description' => 'Expected a membership object.']);
+		}
+
+		return $data + array_intersect_key($request->get_query_params(), ['level' => true, 'days' => true]);
+	}
+
+	private function getIntegration(WP_REST_Request $request): string|null
+	{
+		return MembershipKeyRepository::identify($request->get_header('X-FAPI-Member-Key') ?? '');
+	}
+
+	public function handleApiCheckConnectionCallback(WP_REST_Request $request): array
+	{
+		return ['success' => true];
+	}
+
+	public function handleApiUsernamesCallback(WP_REST_Request $request): string
+	{
+		$usernames = [];
+		foreach ($this->apiService->getApiConnections() as $connection) {
 			$usernames[] = [
-				'label' => $credential->username,
-				'value' => $credential->username,
+				'label' => $connection->getApiUser(),
+				'value' => $connection->getApiUser(),
 			];
 		}
-		wp_send_json(json_encode($usernames));
+		return wp_json_encode($usernames);
 	}
 
 	public function handleApiDiviFormsCallback(WP_REST_Request $request): array
@@ -155,50 +174,24 @@ class RequestHandler
 		return ['forms' => (object) $forms, 'error' => $formsError];
 	}
 
-	public function handleApiListFormsCallback(WP_REST_Request $request): void
+	public function handleApiListFormsCallback(WP_REST_Request $request): array
 	{
-		$user = (($request->get_param('user') === 'all')
-			? 'all'
-			: is_email($request->get_param('user')))
-				? $request->get_param('user')
-				: null;
-
+		$user = $request->get_param('user');
 		$forms = [];
-		$out = [];
-		$apiClients = $this->apiService->getApiClients();
-
-		if ($user === 'all' || empty($user)) {
-			foreach ($apiClients as $apiClient) {
-				array_push($forms, $apiClient->getForms());
+		foreach ($this->apiService->getApiClients() as $apiClient) {
+			if ($user !== 'all' && $apiClient->getConnection()->getApiUser() !== $user) {
+				continue;
 			}
 
-			foreach ($forms as $singleClientForms) {
-				foreach ($singleClientForms as $form) {
-					$out[] = array(
-						'label' => $form['name'],
-						'value' => $form['path'],
-					);
-				}
+			$clientForms = $apiClient->getForms();
+			if (!is_array($clientForms)) {
+				continue;
 			}
-
-			wp_send_json($out);
-			exit;
-		}
-
-		foreach ($apiClients as $apiClient) {
-			if ($apiClient->getConnection()->getApiUser() === $user) {
-				$forms = $apiClient->getForms();
-				break;
+			foreach ($clientForms as $form) {
+				$forms[] = ['label' => $form['name'], 'value' => $form['path']];
 			}
 		}
 
-		foreach ($forms as $form) {
-			$out[] = array(
-				'label' => $form['name'],
-				'value' => $form['path'],
-			);
-		}
-
-		wp_send_json($out);
+		return $forms;
 	}
 }

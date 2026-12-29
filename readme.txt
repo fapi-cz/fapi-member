@@ -1,35 +1,84 @@
 === FAPI Member ===
-Contributors: Jiří Slischka, Monika Tomešková, Marek Klein
+Contributors: fapi
 Tags: membership, fapi, member
 Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.3.5
+Stable tag: 2.4.2
 
-Plugin FAPI pro jednoduchou správu členských sekcí na webu.
+Manage access to members-only pages and online courses. Connect FAPI, Make or your own sales system to grant or extend access after a purchase.
 
 == Description ==
-Plugin FAPI Member umožňuje jednoduchou správu členských sekcí, tedy webových stránek přístupných jen oprávněným uživatelům. Ve spojení s aplikací FAPI tak můžete velmi snadno a automatizovaně prodávat přístup do svých on-line kurzů, klubů nebo k prémiovému obsahu na svém webu. Dále přidává jednoduchou možnost vkládání prodejního formuláře skrze Wordpress komponentu FAPI form.
 
-Seznam nekompatibilních pluginů:
-- WP Cerber Security, Anti-spam & Malware Scan => Zakazuje FM vytvořit uživatele
+FAPI Member lets you restrict WordPress pages to specific membership levels. You can manage members manually or connect [FAPI](https://fapi.cz/) to sell access to courses, clubs and other private content. Use the FAPI form block to embed an order form on your site.
+
+Each customer needs a personal WordPress account to sign in and access the content they purchased. After verifying a membership notification, the plugin reuses the customer's account if it exists. Otherwise, it uses the standard WordPress registration function `wp_insert_user()` to create an account with the FAPI member role and read access. The notification does not sign the customer in or change the roles of an existing account.
+
+WP Cerber Security, Anti-spam & Malware Scan may prevent the plugin from creating member accounts.
+
+== External services ==
+
+You can manage memberships manually or connect a sales system without a FAPI account. In FAPI Member → Propojení, create a separate key for each system. Each key allows its holder to create member accounts and grant or extend access to any level on this site. Copy it immediately and store it securely. Revoke a key here to disconnect just that system.
+
+* If you connect a FAPI account for order forms or license checks, the plugin uses your account email and FAPI API key to authenticate with the [FAPI API](https://api.fapi.cz/). It verifies the connection and license, retrieves account details and lists available order forms.
+* For automated access, the connected system sends the FAPI Member key over HTTPS, an event ID, the customer's email, membership levels and optionally their name, access duration and email preference. The plugin checks the key and event locally. It makes no invoice or voucher lookup at FAPI. See the [integration instructions](https://github.com/fapi-cz/fapi-member#api-a-callback).
+* When a visitor opens a page with an embedded FAPI order form, their browser requests a script from [form.fapi.cz](https://form.fapi.cz/) with the form ID. FAPI receives standard request information, including the visitor's IP address. The visitor submits order details directly to FAPI.
+* Opening the [FAPI Member Pro offer](https://page.fapi.cz/10559/fapi-member-pro) from the dashboard may prefill billing details from the first connected account. The link can include an email address, name or company, company registration number, tax IDs and address.
+
+See the [FAPI terms of service](https://fapi.cz/obchodni-podminky/) and [privacy policy](https://fapi.cz/ochrana-osobnich-udaju/).
+
+== Source code ==
+
+The plugin includes the source files and build configuration. The [public repository](https://github.com/fapi-cz/fapi-member) also contains the revision history, tests and Makefile.
+
+* To build the dashboard in app/dist from app/src, use Node.js 22 and Yarn 1. Run `yarn --cwd app install --frozen-lockfile` followed by `yarn --cwd app build`. The build uses Sass, Babel and webpack.
+* To build the editor blocks from multiple-blocks/includes/block-editor, use Node.js 16.20.2 and Yarn 1. Run `yarn --cwd multiple-blocks install --frozen-lockfile` and `yarn --cwd multiple-blocks build` to generate multiple-blocks/build with @wordpress/scripts.
+* To build the Divi bundles from src/Divi/includes and src/Divi/scripts, install the dashboard dependencies and run `yarn --cwd app webpack --config webpack.divi.config.js --mode production`. The Divi 5 script is in src/Divi5/builder.js.
+* To compile public styles, run `yarn --cwd app sass ../media/fapi-member-public.scss ../media/fapi-member-public.css --no-source-map` with the dashboard dependencies installed. PHP code, bundled libraries and autoloading configuration are in src, libs and composer.json.
+
+= Third-party libraries =
+
+* The distribution includes the [SmartEmailing Types](https://github.com/smartemailing/types) classes needed by FAPI Member in libs/smartemailing/types. The [namespaced copy](https://github.com/fapi-cz/fapi-member/tree/59b229b73dbae608f161ca072946780959bb7c99/libs/smartemailing/types) has been adapted to avoid including raw input in validation messages. Integer validation uses the numeric patterns from [Nette Utils](https://github.com/fapi-cz/fapi-member/blob/59b229b73dbae608f161ca072946780959bb7c99/libs/nette/utils/src/Utils/Validators.php).
+* The dashboard uses [Axios 1.9.0](https://github.com/axios/axios), [Papa Parse 5.5.2](https://github.com/mholt/PapaParse), [React Select 5.10.1](https://github.com/JedWatson/react-select) and [Recharts 2.15.3](https://github.com/recharts/recharts). See app/yarn.lock for other dependency versions. WordPress provides React and ReactDOM.
 
 == Frequently Asked Questions ==
-Jak napojit FAPI a plugin na členskou sekci FAPI Member se dozvíte v nápovědě FAPI: [FAPI Member](https://napoveda.fapi.cz/category/129-fapi-member)
-Máte problém s nastavením FAPI Memberu. Obrátit se můžete na naší podporu. Kontakt naleznete na naších stránkách: [FAPI](https://fapi.cz/kontakty/)
 
-= Jak v bloku FAPI form vyberu prodejní formulář? =
-Na nové instalaci nejprve propojte účet FAPI v nastavení pluginu. Bez propojení se v bloku nenačte seznam účtů.
+= How do I connect FAPI to my membership site? =
 
-V postranním panelu bloku vyberte prodejní formulář. Jeho název se zobrazí v náhledu přímo v editoru.
+See the [FAPI Member guide in Czech](https://napoveda.fapi.cz/category/129-fapi-member) or [contact support](https://fapi.cz/kontakty/).
 
-== Screenshots ==
+= How do I select an order form in the FAPI form block? =
 
-== Ohodnoťte tento plugin a dejte nám zpětnou vazbu ==
-Ohodnotit tento plugin můžete na stránkách [WordPress](https://wordpress.org/plugins/fapi-member/#reviews).
+Connect your FAPI account in the plugin settings first. Then select a form in the block sidebar. The editor preview shows the selected form's name.
+
+== Credits ==
+
+Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You can [review FAPI Member on WordPress.org](https://wordpress.org/plugins/fapi-member/#reviews).
+
+== Upgrade Notice ==
+
+= 2.4.2 =
+Reconnect after updating. Create a key in FAPI Member → Propojení. Edit the existing site in FAPI, select FAPI Member 2.4 or later and save the key. Until then, new memberships and renewals will fail. Existing access remains valid.
 
 == Changelog ==
+
+= 2.4.2 =
+* **Action required.** Create a separate FAPI Member API key for FAPI, Make or each custom integration. In FAPI, edit the existing connection, select FAPI Member 2.4 or later and save the new key. This change is permanent for that connection. Other websites may still use the original method.
+* Replace invoice and voucher verification with local authorization. Old notifications can no longer grant or extend access. Existing memberships are unchanged.
+* Require an event ID for each grant. Retrying the same event with the same key does not extend access twice. Reject changed data for a processed event.
+* Show a red migration notice and let administrators revoke individual keys.
+
+= 2.4.1 =
+* Verify the site, membership levels, duration and email preference in signed FAPI notifications. Prevent duplicate grants.
+* Fix membership history table creation and protect restricted front pages.
+* Cache membership reports and avoid duplicate activity records when a database read fails.
+
+= 2.4.0 =
+* Secure content restrictions, output, forms and level unlocking.
+* Limit public section and level information to names, IDs and relationships. Require permission to access page settings.
+* Fix statistics setup, dashboard loading and API calls on sites without a connection.
+* Update block APIs, remove unused libraries from the distribution and document sources and external services.
 
 = 2.3.5 =
 * Simpleshop migration fix

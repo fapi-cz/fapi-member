@@ -1,6 +1,6 @@
 @import "vars";
 
-.fm-settings, #fm-user-settings {
+:where(#fapi-member-settings) .fm-settings, #fapi-member-user-settings {
   font-size: 14px;
 
   .text-center {

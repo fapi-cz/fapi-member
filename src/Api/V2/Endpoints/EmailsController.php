@@ -50,7 +50,7 @@ class EmailsController
 		return $normalizedTemplates;
 	}
 
-	public function updateForLevel(WP_REST_Request $request): void
+	public function updateForLevel(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -77,7 +77,7 @@ class EmailsController
 			]);
 		}
 
-		$this->apiController->callbackSettingsSaved();
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 }

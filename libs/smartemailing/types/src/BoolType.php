@@ -3,7 +3,6 @@
 declare (strict_types=1);
 namespace FapiMember\Library\SmartEmailing\Types;
 
-use FapiMember\Library\Nette\Utils\Strings;
 use FapiMember\Library\SmartEmailing\Types\Helpers\ExtractableHelpers;
 abstract class BoolType implements ExtractableTypeInterface
 {
@@ -13,7 +12,7 @@ abstract class BoolType implements ExtractableTypeInterface
             return $value;
         }
         if (\is_string($value)) {
-            $value = Strings::lower($value);
+            $value = \strtolower($value);
         }
         if (\in_array($value, [\false, 0, '0', 'false'], \true)) {
             return \false;
@@ -21,7 +20,7 @@ abstract class BoolType implements ExtractableTypeInterface
         if (\in_array($value, [\true, 1, '1', 'true'], \true)) {
             return \true;
         }
-        throw InvalidTypeException::typeError('bool', $value);
+        throw new InvalidTypeException('Expected bool.');
     }
     final public static function fromOrNull(mixed $value, bool $nullIfInvalid = \false): ?bool
     {
@@ -47,7 +46,7 @@ abstract class BoolType implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $e) {
-            throw $e->wrap($key);
+            throw $e->wrap(esc_html($key));
         }
     }
     /**
@@ -63,7 +62,7 @@ abstract class BoolType implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 }

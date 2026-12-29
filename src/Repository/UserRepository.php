@@ -2,6 +2,7 @@
 
 namespace FapiMember\Repository;
 
+use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\User;
 use WP_Error;
 use WP_User;
@@ -46,7 +47,8 @@ class UserRepository extends Repository
 		string $password
 	): int|WP_Error
 	{
-		$userId = wp_insert_user([
+		return wp_insert_user([
+			'role' => User::MEMBER_ROLE,
 			'user_pass' => $password,
 			'user_login' => $email,
 			'user_nicename' => str_replace('@', '_', $email),
@@ -54,15 +56,6 @@ class UserRepository extends Repository
 			'first_name' => $firstName,
 			'last_name' => $lastName,
 		]);
-
-		if ($userId instanceof WP_Error) {
-			return $userId;
-		}
-
-		$user = get_user_by('id', $userId);
-		$user->set_role('member');
-
-		return $userId;
 	}
 
 	/** @return array<User> */
@@ -118,6 +111,10 @@ class UserRepository extends Repository
 			return null;
 		}
 
+		$legacyMemberships = in_array('member', $user->roles, true)
+			? get_user_meta($user->ID, MetaKey::MEMBERSHIP, true)
+			: [];
+
 		return new User([
 			'id' => $user->ID,
 			'email' => $user->user_email,
@@ -127,8 +124,8 @@ class UserRepository extends Repository
 			'last_name' => $user->last_name,
 			'roles' => $user->roles,
 			'create_date' => $user->user_registered,
-			'picture' => get_avatar($user->ID, 25),
-		]);
+			'picture' => wp_kses_post(get_avatar($user->ID, 25) ?: ''),
+		], is_array($legacyMemberships) && $legacyMemberships !== []);
 	}
 
 }

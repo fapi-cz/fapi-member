@@ -1,6 +1,6 @@
 {
   "$schema": "https://schemas.wp.org/trunk/block.json",
-  "apiVersion": 2,
+  "apiVersion": 3,
   "name": "fapi-member/block-extender",
   "title": "FAPI Member - block extender",
   "category": "embed",

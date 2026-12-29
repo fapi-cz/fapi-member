@@ -23,6 +23,10 @@ class ApiClient
 
 	public function retryRequest($remoteUrl, $bodyData = null, $retries = 3): WP_Error|bool|array
 	{
+		if (!$this->connection?->getApiUser() || !$this->connection->getApiKey()) {
+			return false;
+		}
+
 		$requestData = [
 			'method'             => 'GET',
 			'headers'            => $this->getHeaders(),
@@ -124,63 +128,6 @@ class ApiClient
 		];
 	}
 
-	public function getVoucher(int $id): false|array
-	{
-		$response = $this->retryRequest($this->apiUrl . 'vouchers/' . $id);
-
-		if (!$response) {
-			return false;
-		}
-
-		return json_decode($response['body'], true);
-	}
-
-	public function getItemTemplate(string $code): false|array
-	{
-		$response = $this->retryRequest($this->apiUrl . 'item_templates/?code=' . rawurlencode($code));
-
-		if (!$response) {
-			return false;
-		}
-
-		$data = json_decode($response['body'], true);
-
-		if (
-			!isset($data['item_templates'][0]) ||
-			!is_array($data) ||
-			!is_array($data['item_templates']) ||
-			!is_array($data['item_templates'][0])
-		) {
-			return false;
-		}
-
-		return $data['item_templates'][0];
-	}
-
-	public function getInvoice(int $id): false|array
-	{
-		$response = $this->retryRequest($this->apiUrl . 'invoices/' . $id);
-
-		if (!$response) {
-			return false;
-		}
-
-		return json_decode($response['body'], true);
-	}
-
-	public function getAllRepaymentInvoices(int $partialParent): false|array
-	{
-		$response = $this->retryRequest(
-			$this->apiUrl . 'invoices/?partial_parent=' . $partialParent,
-		);
-
-		if (!$response) {
-			return false;
-		}
-
-		return json_decode($response['body'], true);
-	}
-
 	public function getForms(): mixed
 	{
 		$response = $this->retryRequest($this->apiUrl . 'forms');
@@ -198,19 +145,9 @@ class ApiClient
 		return null;
 	}
 
-	public function getApiUrl(): string
-	{
-		return $this->apiUrl;
-	}
-
 	public function getConnection(): ApiConnection|null
 	{
 		return $this->connection;
-	}
-
-	public function setConnection(ApiConnection $connection): void
-	{
-		$this->connection = $connection;
 	}
 
 	public function getLastError(): string|null

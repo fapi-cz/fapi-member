@@ -1,14 +1,14 @@
 import React from 'react';
-import {createRoot} from 'react-dom/client';
 import Settings from './Components/Settings';
-import UserSettings from './Components/UserSettings';
 
 document.addEventListener( 'DOMContentLoaded', function() {
-    window.environmentData = environmentData;
-
-    var settingsContainer = document.getElementById( 'fm-settings' );
+    var settingsContainer = document.getElementById( 'fapi-member-settings' );
     if( typeof settingsContainer !== 'undefined' && settingsContainer !== null ) {
-        const root = createRoot(settingsContainer);
-        root.render(<Settings />);
+        const {createRoot, render} = window.wp.element;
+        if (createRoot) {
+            createRoot(settingsContainer).render(<Settings />);
+        } else {
+            render(<Settings />, settingsContainer);
+        }
     }
 })

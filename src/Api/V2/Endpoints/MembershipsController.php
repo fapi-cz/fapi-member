@@ -3,6 +3,7 @@
 namespace FapiMember\Api\V2\Endpoints;
 
 use DateTimeImmutable;
+use FapiMember\Api\ApiError;
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Container\Container;
 use FapiMember\FapiMemberPlugin;
@@ -17,8 +18,8 @@ use FapiMember\Model\Enums\UserPermission;
 use FapiMember\Model\Membership;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MembershipRepository;
+use FapiMember\Repository\NotificationRepository;
 use FapiMember\Repository\PageRepository;
-use FapiMember\Service\ApiService;
 use FapiMember\Service\EmailService;
 use FapiMember\Service\LevelService;
 use FapiMember\Service\MembershipService;
@@ -39,7 +40,6 @@ class MembershipsController
 	private EmailService $emailService;
 	private UserService $userService;
 	private LevelService $levelService;
-	private ApiService $apiService;
 	private ApiController $apiController;
 
 	public function __construct()
@@ -53,7 +53,6 @@ class MembershipsController
 		$this->userService = Container::get(UserService::class);
 		$this->levelService = Container::get(LevelService::class);
 		$this->apiController = Container::get(ApiController::class);
-		$this->apiService = Container::get(ApiService::class);
 	}
 
 	public function list(): array
@@ -160,7 +159,7 @@ class MembershipsController
 		return $date?->format($format) === $value ? $date : null;
 	}
 
-	public function updateAllForUser(WP_REST_Request $request): void
+	public function updateAllForUser(WP_REST_Request $request): array
 	{
 		$this->apiController->checkRequestMethod($request, RequestMethodType::POST);
 		$body = json_decode($request->get_body(), true);
@@ -197,17 +196,17 @@ class MembershipsController
 					$membership->getLevelId() === $savedMembership->getLevelId()
 				) {
 					if ($membership->getRegistered()->format(Format::DATE_TIME) !== $savedMembership->getRegistered()->format(Format::DATE_TIME)) {
-						$this->apiController->callbackResponse([], Alert::MEMBERSHIP_REGISTERED_EXTENDED);
+						return $this->apiController->callbackResponse([], Alert::MEMBERSHIP_REGISTERED_EXTENDED);
 					}
 
 					if ($membership->getUntil()?->format(Format::DATE_TIME) !== $savedMembership->getUntil()?->format(Format::DATE_TIME)) {
-						$this->apiController->callbackResponse([], Alert::MEMBERSHIP_UNTIL_EXTENDED);
+						return $this->apiController->callbackResponse([], Alert::MEMBERSHIP_UNTIL_EXTENDED);
 					}
 				}
 			}
 		}
 
-		$this->apiController->callbackResponse([], Alert::SETTINGS_SAVED);
+		return $this->apiController->callbackSettingsSaved();
 	}
 
 	public function createMultiple(WP_REST_Request $request): void
@@ -217,33 +216,36 @@ class MembershipsController
 
 		foreach ($rows as $row) {
 			if (isset($row['email']) && $row['email'] !== null && $row['email'] !== '') {
-				$this->create($row, true);
+				$this->create($row);
 			}
 		}
 	}
 
-	public function create(array $body, bool $creatingMultiple = false): void
+	public function create(array $body, string|null $integration = null): array
 	{
-		if (!isset($body['level'])) {
+		if (!isset($body['level']) || $body['level'] === []) {
 			$this->apiController->callbackError([
 				'class'=> self::class,
 				'description' => 'Level parameter missing in get params.',
 			], Alert::IMPORT_FAILED);
 		}
 
-		if (is_array($body['level'])) {
-			$levelIds = [];
-
-			foreach ($body['level'] as $level) {
-				$levelIds[] = (int) $level;
+		$levelIds = [];
+		foreach ((array) $body['level'] as $level) {
+			$levelId = is_int($level) || is_string($level)
+				? filter_var($level, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+				: false;
+			if ($levelId === false) {
+				$this->apiController->invalidParameterError('level');
 			}
-		} else {
-			$levelIds = [(int) $body['level']];
+			$levelIds[] = $levelId;
 		}
 
 		$token = $this->apiController->extractParamOrNull($body, 'token', StringType::class);
-		$voucher = $this->apiController->extractParamOrNull($body, 'voucher', IntType::class);
-		$id = $this->apiController->extractParamOrNull($body, 'id', IntType::class);
+		$levelIds = array_values(array_unique($levelIds));
+		if ($integration !== null) {
+			sort($levelIds);
+		}
 
 		$debug = $this->apiController->extractParamOrNull($body, 'debug', BoolType::class);
 		$sendEmail = $this->apiController->extractParamOrNull($body, 'send_email', BoolType::class);
@@ -273,54 +275,42 @@ class MembershipsController
 				}
 			}
 
-			if ($voucher !== null) {
-				$userData = $this->emailService->getEmailFromValidVoucher($body);
-			} elseif ($id !== null) {
-				$userData = $this->emailService->getEmailFromPaidInvoice($body);
-			} elseif ($token !== null) {
+			if ($integration !== null) {
+				$userData = [
+					'email' => $body['email'],
+					'first_name' => $this->apiController->extractParamOrNull($body, 'first_name', StringType::class),
+					'last_name' => $this->apiController->extractParamOrNull($body, 'last_name', StringType::class),
+				];
+			} elseif ($token !== null && !isset($body['id']) && !isset($body['voucher'])) {
 				$userData = $this->emailService->getEmailFromBodyWithValidToken($body);
 			} else {
-				$this->apiController->callbackError([
-					'class' => self::class,
-					'description' => 'Invalid notification received. Missing voucher, id or token.',
-				], Alert::MISSING_EMAIL);
+				$this->apiController->callbackError(['description' => 'Invalid membership notification.']);
 			}
 
 			if (!is_email($userData['email'])) {
-				$this->apiController->callbackError([
-					'class' => self::class,
-					'description' => 'Invalid email provided. Email given: ' . $userData['email'],
-				], Alert::INVALID_EMAIL);
+				$this->apiController->callbackError(['description' => 'Invalid email address.'], Alert::INVALID_EMAIL);
 			}
 
-			if ($id !== null && $days !== null) {
-				$invoice = $this->apiService->getInvoice($id);
-				$repaymentNumber = $invoice['repayment_number'] ?? 1;
-				$repaymentInvoices = $this->apiService->getAllInvoicesInRepayment($id);
-				$highestRepayment = 1;
-
-				if ($repaymentNumber !== 0 && $repaymentNumber !== null) {
-					foreach ($repaymentInvoices as $repaymentInvoice) {
-						if (
-							isset($repaymentInvoice['repayment_number']) &&
-							$repaymentInvoice['repayment_number'] > $highestRepayment
-						) {
-							$highestRepayment = $repaymentInvoice['repayment_number'];
-						}
-					}
-
-					$repaymentDays = intdiv($days, $highestRepayment);
-
-					if ($repaymentNumber === 1) {
-						$repaymentDays += $days % $highestRepayment;
-					}
-
-					$days = $repaymentDays;
+			$claim = null;
+			if ($integration !== null) {
+				$digest = hash('sha256', wp_json_encode([$userData, $levelIds, $days, $sendEmail ?? true]));
+				$claim = NotificationRepository::claim($integration, $body['event_id'], $digest);
+				if ($claim === null) {
+					return $this->apiController->callbackSuccess([
+						FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION,
+						'duplicate' => true,
+					]);
 				}
 			}
 
 			$props = [];
-			$user = $this->userService->getOrCreateUser($userData, $props);
+			try {
+				$user = $this->userService->getOrCreateUser($userData, $props);
+			} finally {
+				if ($claim !== null && !isset($user)) {
+					delete_option($claim . '_lock');
+				}
+			}
 
 			if ($user === null) {
 				$this->apiController->callbackError([
@@ -346,6 +336,10 @@ class MembershipsController
 				}
 			}
 
+			if ($claim !== null) {
+				NotificationRepository::complete($claim, $digest);
+			}
+
 			$wasUserCreatedNow = isset($props['new_user']) && $props['new_user'] === true;
 			$newToMembership = $props['oldMembership'] === null;
 			$levels = $this->levelRepository->getLevelsByIds($levelIds);
@@ -360,26 +354,23 @@ class MembershipsController
 				}
 			}
 
+		} catch (ApiError $error) {
+			throw $error;
 		} catch (Throwable $exception) {
 			$actualToken = get_option(OptionKey::TOKEN, null);
 
-			if (
-				$actualToken === $token &&
-				$debug === true
-			) {
-				wp_send_json_error($exception->getMessage());
-			} else {
-				$this->apiController->callbackError([
-						'class' => self::class,
-						'description' => 'An internal error occurred.',
-				]);
-			}
+			$showDetails = $token !== null && $token !== '' && $actualToken === $token
+				&& $debug === true && wp_get_environment_type() === 'local';
+
+			$this->apiController->callbackError([
+				'class' => self::class,
+				'description' => $showDetails ? $exception->getMessage() : 'An internal error occurred.',
+			]);
 		}
 
-		if (!$creatingMultiple) {
-			wp_send_json_success([FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION]);
-			die;
-		}
+		return $this->apiController->callbackSuccess([
+			FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION,
+		]);
 	}
 
 	public function unlockLevelForLoggedInUser(WP_REST_Request $request): void
@@ -391,7 +382,7 @@ class MembershipsController
 		$pageId = $this->apiController->extractParamOrNull($params, 'page_id', IntType::class);
 
 		if ($levelId === null) {
-			$this->redirectService->redirectToNoAccessPage($levelId);
+			$this->redirectService->redirectToHomePage();
 		}
 
 		$userId = get_current_user_id();
@@ -431,13 +422,11 @@ class MembershipsController
 		if ($pageId === null) {
 			$pageId = $level->getAfterLoginPageId()
 				?? $this->pageRepository->getCommonDashboardPageId();
-
-			if ($pageId === null) {
-				wp_redirect(home_url());
-			}
 		}
 
-		wp_redirect(home_url() . '/?page_id=' . $pageId);
+		if (wp_safe_redirect($pageId === null ? home_url() : home_url() . '/?page_id=' . $pageId)) {
+			exit;
+		}
 	}
 
 	public function getUnlockDate(WP_REST_Request $request): string|null

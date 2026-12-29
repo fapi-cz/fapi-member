@@ -46,10 +46,6 @@ class RedirectService
 
 		$pageId = $wp_query->post->ID;
 
-		if ($pageId === (int) get_option('page_on_front')) {
-			return true;
-		}
-
 		$levels = $this->levelRepository->getAllAsLevels();
 		$levelsForThisPage = [];
 		$post_type = $wp_query->post->post_type;
@@ -114,30 +110,41 @@ class RedirectService
 	{
 		global $wp_query;
 
-		session_start();
-
-		$_SESSION[SessionKey::LAST_PAGE_ID] = $wp_query->post->ID;
-
-		session_write_close();
+		if (isset($wp_query->post->ID)) {
+			session_start();
+			$_SESSION[SessionKey::LAST_PAGE_ID] = $wp_query->post->ID;
+			session_write_close();
+		}
 
 		$level = $this->levelRepository->getLevelById($levelId);
 
-		if ($level?->getNoAccessPageId() !== null) {
-			$this->redirectToPage($level->getNoAccessPageId());
-		}
-
-		$this->redirectToHomePage();
+		$this->redirectDeniedVisitor($level?->getNoAccessPageId());
 	}
 
 	public function redirectToTimedUnlockNoAccessPage(): void
 	{
-		$pageId = $this->pageRepository->getTimedUnlockNoAccessPageId();
+		$this->redirectDeniedVisitor($this->pageRepository->getTimedUnlockNoAccessPageId());
+	}
 
-		if ($pageId !== null) {
+	private function redirectDeniedVisitor(int|null $pageId): never
+	{
+		global $wp_query;
+
+		$currentPageId = $wp_query->post->ID ?? null;
+		if ($pageId !== null && $pageId !== $currentPageId) {
 			$this->redirectToPage($pageId);
 		}
 
-		$this->redirectToHomePage();
+		if ($currentPageId !== (int) get_option('page_on_front')) {
+			$this->redirectToHomePage();
+		}
+
+		if (is_user_logged_in()) {
+			wp_die(esc_html__('K této stránce nemáte přístup.', 'fapi-member'), 403);
+		}
+
+		wp_safe_redirect(wp_login_url(get_permalink($currentPageId)));
+		exit;
 	}
 
 	public function loginRedirect(int|null $userId)
@@ -152,32 +159,20 @@ class RedirectService
 
 		$memberships = $this->membershipService->getActiveWithAccessByUserId($userId);
 
-		$allowedPages = [];
-
-		foreach ($memberships as $membership) {
-			$allowedPages = array_merge(
-				$this->pageRepository->getPageIdsByLevelId($membership->getLevelId()),
-				$allowedPages,
-			);
-		}
-
-		$allowedPages = array_unique(array_filter($allowedPages));
-		$lastPageId = null;
 		session_start();
-
-		if (
-			isset($_SESSION[SessionKey::LAST_PAGE_ID]) &&
-			$_SESSION[SessionKey::LAST_PAGE_ID] !== null &&
-			in_array($_SESSION[SessionKey::LAST_PAGE_ID], $allowedPages)
-		) {
-			$lastPageId = $_SESSION[SessionKey::LAST_PAGE_ID];
-		}
-
-		$_SESSION[SessionKey::LAST_PAGE_ID] = null;
+		$savedPageId = isset($_SESSION[SessionKey::LAST_PAGE_ID])
+			? filter_var($_SESSION[SessionKey::LAST_PAGE_ID], FILTER_VALIDATE_INT)
+			: filter_var($_SESSION['fm_last_page_id'] ?? null, FILTER_VALIDATE_INT);
+		unset($_SESSION[SessionKey::LAST_PAGE_ID], $_SESSION['fm_last_page_id']);
 		session_write_close();
 
-		if ($lastPageId !== null) {
-			$this->redirectToPage($lastPageId);
+		if (is_int($savedPageId) && $savedPageId > 0) {
+			foreach ($memberships as $membership) {
+				$pageIds = $this->pageRepository->getLockedPageIdsByLevelId($membership->getLevelId());
+				if (in_array($savedPageId, $pageIds, true)) {
+					$this->redirectToPage($savedPageId);
+				}
+			}
 		}
 
 		$pages = array_map(
@@ -225,7 +220,7 @@ class RedirectService
 	#[NoReturn]
 	public function redirectToPage(int $pageId): void
 	{
-		wp_redirect(get_permalink($pageId));
+		wp_safe_redirect(get_permalink($pageId));
 
 		exit;
 	}
@@ -233,7 +228,7 @@ class RedirectService
 	#[NoReturn]
 	public function redirectToHomePage(): void
 	{
-		wp_redirect(home_url());
+		wp_safe_redirect(home_url());
 
 		exit;
 	}
@@ -253,7 +248,7 @@ class RedirectService
 			$alert = '';
 		}
 
-		wp_redirect(
+		wp_safe_redirect(
 			admin_url(
 				sprintf(
 					'/admin.php?page=fapi-member-options&subpage=%s%s%s',

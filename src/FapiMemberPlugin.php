@@ -23,6 +23,7 @@ final class FapiMemberPlugin
 	private RedirectService $redirectService;
 
 	public function __construct() {
+		LegacyStorage::migrate();
 		$this->bootstrap = new Bootstrap($this);
 		$this->bootstrap->initialize();
 
@@ -39,6 +40,12 @@ final class FapiMemberPlugin
 	}
 
 	public function checkTimedLevelUnlock(): void {
+		if (get_option(OptionKey::LEGACY_OPTIONS_MIGRATED) !== '1'
+			&& wp_next_scheduled(ScheduleKey::LEGACY_LEVEL_UNLOCK) !== false
+		) {
+			return;
+		}
+
 		if (wp_next_scheduled(ScheduleKey::LEVEL_UNLOCK)) {
 			$scheduledTime = wp_get_scheduled_event(ScheduleKey::LEVEL_UNLOCK)->timestamp;
 

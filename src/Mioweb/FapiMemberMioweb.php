@@ -62,14 +62,14 @@ class FapiMemberMioweb
 			'setting' => [
 				[
 					'id' => 'fm-action',
-					'title' => __('FAPI Member - Zobrazení elementu', 'cms_ve'),
+					'title' => __('FAPI Member - Zobrazení elementu', 'fapi-member'),
 					'type' => 'select',
 					'content' => '',
 					'options' => $this->actionOptions,
 				],
 				[
 					'id' => 'fm-level',
-					'title' => __('Sekce/úrovně', 'cms_ve'),
+					'title' => __('Sekce/úrovně', 'fapi-member'),
 					'type' => 'multiple_checkbox',
 					'content' => '',
 					'options' => $this->getSectionsAsOptions(),

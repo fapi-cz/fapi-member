@@ -1,9 +1,9 @@
 export class LicenceHelper {
 	static hasFmLicence() {
-		return window.licenceActive;
+		return window.fapi_member_admin.licenceActive;
 	}
 
 	static isSimpleShopToFAPIMember() {
-		return window.simpleShopToFAPIMember;
+		return window.fapi_member_admin.simpleShop !== null;
 	}
 }

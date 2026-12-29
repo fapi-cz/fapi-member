@@ -1,77 +1,77 @@
 <?php
 
-
-
 namespace FapiMember\Repository;
 
 use DateTimeImmutable;
 use FapiMember\Container\Container;
 use FapiMember\Model\Enums\Format;
+use FapiMember\Model\Enums\Types\MembershipChangeType;
 use FapiMember\Model\MembershipChange;
-use wpdb;
 
-class MembershipChangeRepository extends Repository
+class MembershipChangeRepository extends StatisticsRepository
 {
-	private wpdb $wpdb;
-	private string $tableName;
 	private LevelRepository $levelRepository;
 
 	public function __construct()
 	{
-		require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
-		global $wpdb;
-
-		$this->wpdb = $wpdb;
-		$this->tableName = $this->wpdb->prefix . 'fm_membership_changes';
+		parent::__construct('fm_membership_changes', 'fapi_membership_changes');
 		$this->levelRepository = Container::get(LevelRepository::class);
-	}
-
-	public function tableExists(): bool
-	{
-		return $this->wpdb->get_var("SHOW TABLES LIKE '$this->tableName'") == $this->tableName;
 	}
 
 	public function createTableIfNeeded(): void
 	{
-    	$charset_collate = $this->wpdb->get_charset_collate();
+		if ($this->tableName === null) {
+			return;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$charsetCollate = $this->wpdb->get_charset_collate();
 
 		$sql = "
-			CREATE TABLE IF NOT EXISTS $this->tableName (
+			CREATE TABLE $this->tableName (
 				id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 				user_id BIGINT(20) UNSIGNED NOT NULL,
 				level_id BIGINT(20) UNSIGNED NOT NULL,
 				timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 				registered TIMESTAMP NULL,
-				until TIMESTAMP NULL,
+				`until` TIMESTAMP NULL,
 				type VARCHAR(100) NOT NULL,
-				PRIMARY KEY (id),
-				INDEX idx_user_id (user_id),
-				INDEX idx_level_id (level_id),
-				INDEX idx_timestamp (timestamp)
-			);
-		) $charset_collate;";
+				PRIMARY KEY  (id),
+				KEY idx_user_id (user_id),
+				KEY idx_level_id (level_id),
+				KEY idx_timestamp (timestamp)
+			) $charsetCollate;";
 
-    	dbDelta($sql);
+		dbDelta($sql);
+		$this->invalidateCache();
 	}
 
 	public function addChange(MembershipChange $membershipChange): void
 	{
+		if ($this->tableName === null) {
+			return;
+		}
+
 		$this->wpdb->insert(
 			$this->tableName,
 			$membershipChange->toArray(),
 		);
+		$this->invalidateCache();
 	}
 
 	/** @return array<MembershipChange>*/
 	public function getForUser(int $userId): array
 	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE user_id = %d
-			ORDER BY timestamp DESC, id DESC
-		", $userId);
+		if ($this->tableName === null) {
+			return [];
+		}
 
-		$results = $this->wpdb->get_results($query, ARRAY_A);
+		$wpdb = $this->wpdb;
+		$results = $this->cachedRows(__FUNCTION__, [$userId], fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT * FROM `' . esc_sql($this->tableName) . '`
+			WHERE user_id = %d ORDER BY timestamp DESC, id DESC',
+			$userId,
+		), ARRAY_A));
 
 		return $this->toEntities($results, true);
 	}
@@ -79,122 +79,103 @@ class MembershipChangeRepository extends Repository
 	/** @return array<MembershipChange> */
 	public function getForLevels(array $levelIds): array
 	{
-		$ids = implode(',', array_map('intval', array_column($levelIds, 'id')));
+		$ids = array_column($levelIds, 'id');
+		if ($this->tableName === null || $ids === []) {
+			return [];
+		}
 
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE level_id IN ($ids)
-			ORDER BY timestamp DESC, id DESC
-		");
-
-		$results = $this->wpdb->get_results($query, ARRAY_A);
+		$wpdb = $this->wpdb;
+		$results = $this->cachedRows(__FUNCTION__, $ids, fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT * FROM `' . esc_sql($this->tableName) . '`
+			WHERE level_id IN (' . implode(', ', array_fill(0, count($ids), '%d')) . ')
+			ORDER BY timestamp DESC, id DESC',
+			$ids,
+		), ARRAY_A));
 
 		return $this->toEntities($results, true);
 	}
 
 	public function findLastChange(int $userId, int $levelId, DateTimeImmutable $date): MembershipChange|null
 	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName
-			WHERE user_id = %d
-			AND level_id = %d
-			AND timestamp <= %s
-			ORDER BY timestamp DESC, id DESC
-			LIMIT 1
-		", $userId, $levelId, $date->format(Format::DATE_TIME));
-
-		$result = $this->wpdb->get_row($query, ARRAY_A);
-
-		if ($result === null) {
+		if ($this->tableName === null) {
 			return null;
 		}
 
-		return new MembershipChange($result);
+		$wpdb = $this->wpdb;
+		$cutoff = $date->format(Format::DATE_TIME_BASIC);
+		$results = $this->cachedRows(__FUNCTION__, [$userId, $levelId, $cutoff], fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT * FROM `' . esc_sql($this->tableName) . '`
+			WHERE user_id = %d AND level_id = %d AND timestamp <= %s
+			ORDER BY timestamp DESC, id DESC LIMIT 1',
+			$userId,
+			$levelId,
+			$cutoff,
+		), ARRAY_A));
+
+		return $results === [] ? null : new MembershipChange($results[0]);
 	}
 
 	/** @return array<MembershipChange> */
 	public function getLastChangesForLevels(array $levelIds, DateTimeImmutable $timestamp): array
 	{
-		if ($levelIds === []) {
-			$levelIds = $this->levelRepository->getAllAsLevelIds();
+		if ($this->tableName === null) {
+			return [];
 		}
 
-		$levelIdsPlaceholder = implode(',', array_fill(0, count($levelIds), '%d'));
+		$ids = $levelIds === [] ? $this->levelRepository->getAllAsLevelIds() : $levelIds;
+		if ($ids === []) {
+			return [];
+		}
 
-		$filterByLevelsString = $levelIds === []
-			? ''
-			:'AND level_id IN (' . $levelIdsPlaceholder . ')';
-
-		$queryParams = array_merge([$timestamp->format(Format::DATE_TIME_BASIC)], $levelIds);
-
-		$query = $this->wpdb->prepare("
-			SELECT t1.*
-			FROM $this->tableName t1
+		$wpdb = $this->wpdb;
+		$parameters = array_merge([$timestamp->format(Format::DATE_TIME_BASIC)], $ids);
+		$results = $this->cachedRows(__FUNCTION__, $parameters, fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT t1.* FROM `' . esc_sql($this->tableName) . '` t1
 			JOIN (
-				SELECT user_id, level_id, MAX(timestamp) as max_timestamp
-				FROM $this->tableName
-				WHERE timestamp <= %s
-				" . $filterByLevelsString . "
+				SELECT user_id, level_id, MAX(timestamp) AS max_timestamp
+				FROM `' . esc_sql($this->tableName) . '`
+				WHERE timestamp <= %s AND level_id IN (' . implode(', ', array_fill(0, count($ids), '%d')) . ')
 				GROUP BY user_id, level_id
-			) t2
-			ON t1.user_id = t2.user_id
-			AND t1.level_id = t2.level_id
-			AND t1.timestamp = t2.max_timestamp
-			ORDER BY t1.user_id, t1.level_id, t1.id DESC;
-		",
-		$queryParams
-		);
-
-		$results = $this->wpdb->get_results($query, ARRAY_A);
+			) t2 ON t1.user_id = t2.user_id AND t1.level_id = t2.level_id AND t1.timestamp = t2.max_timestamp
+			ORDER BY t1.user_id, t1.level_id, t1.id DESC',
+			$parameters,
+		), ARRAY_A));
 
 		return $this->toEntities($results);
 	}
 
 	/** @return array<MembershipChange> */
-	public function getFirstCreatedForLevels(
-		array $levelIds,
-	): array
+	public function getFirstCreatedForLevels(array $levelIds): array
 	{
-		if ($levelIds === []) {
-			$levelIds = $this->levelRepository->getAllAsLevelIds();
+		if ($this->tableName === null) {
+			return [];
 		}
 
-		$levelIdsPlaceholder = implode(',', array_fill(0, count($levelIds), '%d'));
+		$ids = $levelIds === [] ? $this->levelRepository->getAllAsLevelIds() : $levelIds;
+		if ($ids === []) {
+			return [];
+		}
 
-		$queryParams = $levelIds === []
-			? ''
-			:'AND level_id IN (' . $levelIdsPlaceholder . ')';
-
-		$query = $this->wpdb->prepare("
-			SELECT t1.*
-			FROM $this->tableName t1
+		$wpdb = $this->wpdb;
+		$parameters = array_merge([MembershipChangeType::CREATED], $ids, [MembershipChangeType::CREATED]);
+		$results = $this->cachedRows(__FUNCTION__, $parameters, fn() => $this->wpdb->get_results($wpdb->prepare(
+			'SELECT t1.* FROM `' . esc_sql($this->tableName) . '` t1
 			JOIN (
-				SELECT user_id, level_id, MIN(timestamp) as min_timestamp
-				FROM $this->tableName
-				WHERE type = 'created'
-				" . $queryParams . "
+				SELECT user_id, level_id, MIN(timestamp) AS min_timestamp
+				FROM `' . esc_sql($this->tableName) . '`
+				WHERE type = %s AND level_id IN (' . implode(', ', array_fill(0, count($ids), '%d')) . ')
 				GROUP BY user_id, level_id
-			) t2
-			ON t1.user_id = t2.user_id
-			AND t1.level_id = t2.level_id
-			AND t1.timestamp = t2.min_timestamp
-			ORDER BY t1.user_id, t1.level_id, t1.id DESC;
-		",
-		$levelIds
-		);
-
-		$results = $this->wpdb->get_results($query, ARRAY_A);
+			) t2 ON t1.user_id = t2.user_id AND t1.level_id = t2.level_id AND t1.timestamp = t2.min_timestamp
+			WHERE t1.type = %s ORDER BY t1.user_id, t1.level_id, t1.id',
+			$parameters,
+		), ARRAY_A));
 
 		return $this->toEntities($results);
 	}
 
 	/** @return array<MembershipChange>*/
-	private function toEntities(array|null $results, bool $allowMultiple = false): array
+	private function toEntities(array $results, bool $allowMultiple = false): array
 	{
-		if ($results === null) {
-			return [];
-		}
-
 		$entities = [];
 
 		foreach ($results as $result) {
@@ -209,24 +190,4 @@ class MembershipChangeRepository extends Repository
 
 		return $entities;
 	}
-
-
-	public function getAll()
-	{
-		$query = $this->wpdb->prepare("
-			SELECT * FROM $this->tableName;
-		");
-
-		$result = $this->wpdb->get_results($query, ARRAY_A);
-
-		return $result;
-	}
-
-	public function dropTable()
-	{
-		$sql = "DROP TABLE IF EXISTS $this->tableName";
-
-		$this->wpdb->query($sql);
-	}
-
 }

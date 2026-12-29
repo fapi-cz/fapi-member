@@ -8,12 +8,12 @@ import Loading from "Components/Elements/Loading";
 import ApiConnectionClient from "Clients/ApiConnectionClient";
 import {InputHelper} from "Helpers/InputHelper";
 import HiddenText from "Components/Elements/HiddenText";
+import MembershipKeys from "./MembershipKeys";
 
 function Connection() {
     const [loading, setLoading] = useState(true);
     const [connections, setConnections] = useState(null);
     const [connectionStatuses, setConnectionStatuses] = useState(null);
-    const [apiToken, setApiToken] = useState(null)
 
     const connectionClient = new ApiConnectionClient();
 
@@ -24,9 +24,6 @@ function Connection() {
 
             var updatedIsConnected = await connectionClient.getStatusForAll();
             setConnectionStatuses(updatedIsConnected);
-
-            var updatedApiToken = await connectionClient.getApiToken();
-            setApiToken(updatedApiToken?.apiToken);
 
             setLoading(false);
         }
@@ -49,11 +46,10 @@ function Connection() {
         setLoading(true);
     }
 
-    if (connections === null || connectionStatuses === null) {
-        return (<Loading/>);
-    }
-
 return (
+    <>
+    <MembershipKeys/>
+    {connections === null || connectionStatuses === null ? <Loading/> : (
     <div className='content-connection'>
         <div>
             <h3>Propojené účty FAPI:</h3>
@@ -120,21 +116,11 @@ return (
                 onClick={handleConnectionCreate}
             />
 
-            <br/><br/>
-            <div className='vertical-divider'/>
-            {apiToken === null
-                ? (<Loading height={'30px'}/>)
-                : (
-                    <div>
-                        <br/>
-                        <span>FAPI Member API Token: </span>
-                        <HiddenText value={apiToken}/>
-                    </div>
-                )
-            }
         </div>
         <Help/>
     </div>
+    )}
+    </>
 );
 }
 
