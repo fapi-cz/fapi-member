@@ -64,6 +64,10 @@ build: ## Builds the plugin source code
 	$(MAKE) divi-build
 	$(MAKE) package
 
+MEMBER_TYPES = Arrays BoolType DateTimeFormat DateTimeFormatter Dates DatesImmutable Enum \
+	ExtractableTypeInterface FloatArray FloatType Helpers/ExtractableHelpers IntArray IntType \
+	InvalidTypeException StringArray StringType
+
 .PHONY: package
 package: ## Packages the prepared assets together with their sources
 	if [ -d wp-build ]; then rm -r wp-build; fi
@@ -84,11 +88,9 @@ package: ## Packages the prepared assets together with their sources
 	cp src/Divi/FapiMemberDivi.php wp-build/src/Divi/FapiMemberDivi.php
 	cp -r app/dist wp-build/app/dist
 	rsync -a --exclude='*.test.js' --exclude='*.css' app/src/ wp-build/app/src/
-	cp app/package.json app/yarn.lock app/webpack.config.js app/webpack.divi.config.js app/.babelrc wp-build/app/
+	cp app/package.json app/yarn.lock app/webpack.config.js app/webpack.divi.config.js wp-build/app/
 	cp -r vendor wp-build/vendor
-	mkdir -p wp-build/libs/nette/utils wp-build/libs/smartemailing/types
-	cp -r libs/nette/utils/src wp-build/libs/nette/utils/
-	cp -r libs/smartemailing/types/src wp-build/libs/smartemailing/types/
+	rsync -aR $(addprefix libs/smartemailing/types/src/,$(addsuffix .php,$(MEMBER_TYPES))) wp-build/
 	rsync -a --exclude='/dist/' --exclude='/font/specimen_files/' media/ wp-build/media/
 	cp -r languages wp-build/languages
 	cp -r _sources wp-build/_sources

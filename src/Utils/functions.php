@@ -2,6 +2,10 @@
 
 namespace FapiMember\Utils;
 
+if (!defined('ABSPATH')) {
+	exit;
+}
+
 /**
  * @param int|array<int> $sectionOrLevel Section or level ID or list of IDs
  * @return bool Return TRUE if user is in provided section

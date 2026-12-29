@@ -17,7 +17,7 @@ abstract class Dates implements ExtractableTypeInterface
                 return $date;
             }
         }
-        throw new InvalidTypeException('Value ' . $value . ' must be string in ' . DateTimeFormat::DATE . ' format');
+        throw new InvalidTypeException('Expected a date in Y-m-d format.');
     }
     /**
      * @param array<mixed>|\ArrayAccess<mixed, mixed> $data
@@ -29,7 +29,7 @@ abstract class Dates implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
     /**
@@ -44,7 +44,7 @@ abstract class Dates implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
     public static function fromOrNull(mixed $value, bool $nullIfInvalid = \false): ?\DateTime

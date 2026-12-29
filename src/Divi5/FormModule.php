@@ -25,7 +25,7 @@ final class FormModule
 			return '';
 		}
 
-		return '<script type="text/javascript" src="' . esc_url($url) . '"></script>';
+		return wp_get_script_tag(['src' => $url]);
 	}
 
 	public static function render(array $attrs, string $content, $block, $elements): string

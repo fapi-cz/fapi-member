@@ -69,7 +69,7 @@ class UserService
 		} elseif ($retryCount < 5) {
 			return $this->getOrCreateUser($userData, $props, ++$retryCount);
 		} elseif ($userId instanceof WP_Error) {
-			throw new Exception($userId->get_error_message(), 500);
+			throw new Exception(esc_html($userId->get_error_message()), 500);
 		}
 
 		return $user;

@@ -183,7 +183,8 @@ class ApiController
 		$data[FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY ] = FAPI_MEMBER_PLUGIN_VERSION;
 		$data['alert'] = AlertProvider::getError($alert);
 
-		throw new ApiError($data);
+		$error = new ApiError($data);
+		throw $error;
 	}
 
 	public function callbackSuccess(array $data = []): array

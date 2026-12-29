@@ -14,7 +14,7 @@ abstract class FloatType implements ExtractableTypeInterface
         if (\is_numeric($value)) {
             return (float) $value;
         }
-        throw InvalidTypeException::typeError('float', $value);
+        throw new InvalidTypeException('Expected float.');
     }
     final public static function fromOrNull(mixed $value, bool $nullIfInvalid = \false): ?float
     {
@@ -39,7 +39,7 @@ abstract class FloatType implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $e) {
-            throw $e->wrap($key);
+            throw $e->wrap(esc_html($key));
         }
     }
     /**
@@ -55,7 +55,7 @@ abstract class FloatType implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 }

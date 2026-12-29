@@ -162,7 +162,7 @@ abstract class Arrays implements ExtractableTypeInterface
         if (\is_array($value)) {
             return $value;
         }
-        throw InvalidTypeException::typeError('array', $value);
+        throw new InvalidTypeException('Expected array.');
     }
     /**
      * @return array<mixed>
@@ -194,7 +194,7 @@ abstract class Arrays implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $e) {
-            throw $e->wrap($key);
+            throw $e->wrap(esc_html($key));
         }
     }
     /**
@@ -210,7 +210,7 @@ abstract class Arrays implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 }

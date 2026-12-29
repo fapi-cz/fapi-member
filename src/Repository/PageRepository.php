@@ -3,7 +3,6 @@
 namespace FapiMember\Repository;
 
 use FapiMember\Container\Container;
-use FapiMember\Library\Nette\Utils\Json;
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Page;
@@ -137,7 +136,7 @@ class PageRepository extends Repository
 		$allStoredPostTypes[$levelId] = array_values($cpts);
 		update_option(OptionKey::POST_TYPES, $allStoredPostTypes);
 
-		return Json::decode($this->getTermMeta($levelId, $this->key));
+		return json_decode($this->getTermMeta($levelId, $this->key), null, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
 	}
 
 	public function getPageUrlById(int|null $pageId): string|null

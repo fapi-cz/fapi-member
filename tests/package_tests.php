@@ -38,7 +38,7 @@ foreach (explode(',', $chunkMap[1]) as $mapping) {
 
 for ($index = 0; $index < $archive->numFiles; $index++) {
 	$name = $archive->getNameIndex($index);
-	if (!str_starts_with($name, 'fapi-member/') || preg_match('~/(?:media/dist|libs/nette/http|node_modules)/~', $name)) {
+	if (!str_starts_with($name, 'fapi-member/') || preg_match('~/(?:\.|media/dist/|libs/nette/|node_modules/)~', $name)) {
 		$failures[] = 'Unexpected entry ' . $name;
 	}
 	if (preg_match('~^fapi-member/(app/dist/[^/]+\.bundle\.js)$~', $name, $chunk) && !isset($expectedChunks[$chunk[1]])) {
@@ -57,6 +57,8 @@ if (!preg_match('/^\s*\* Version:\s*(\S+)/m', $plugin, $version)
 
 foreach ([
 	'composer.json', 'vendor/autoload.php', 'src/Utils/FormEmbed.php',
+	'libs/smartemailing/types/src/Helpers/ExtractableHelpers.php',
+	'libs/smartemailing/types/src/InvalidTypeException.php',
 	'app/src/index.js', 'app/src/Services/AxiosService.js', 'app/src/Styles/settings.scss',
 	'app/package.json', 'app/webpack.config.js', 'app/webpack.divi.config.js', 'app/yarn.lock',
 	'multiple-blocks/package.json', 'multiple-blocks/yarn.lock', 'multiple-blocks/webpack.config.js',

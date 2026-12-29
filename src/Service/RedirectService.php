@@ -160,7 +160,9 @@ class RedirectService
 		$memberships = $this->membershipService->getActiveWithAccessByUserId($userId);
 
 		session_start();
-		$savedPageId = $_SESSION[SessionKey::LAST_PAGE_ID] ?? $_SESSION['fm_last_page_id'] ?? null;
+		$savedPageId = isset($_SESSION[SessionKey::LAST_PAGE_ID])
+			? filter_var($_SESSION[SessionKey::LAST_PAGE_ID], FILTER_VALIDATE_INT)
+			: filter_var($_SESSION['fm_last_page_id'] ?? null, FILTER_VALIDATE_INT);
 		unset($_SESSION[SessionKey::LAST_PAGE_ID], $_SESSION['fm_last_page_id']);
 		session_write_close();
 

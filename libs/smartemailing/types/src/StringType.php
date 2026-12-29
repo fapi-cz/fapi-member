@@ -11,7 +11,7 @@ abstract class StringType implements ExtractableTypeInterface
         if (\is_scalar($value)) {
             return (string) $value;
         }
-        throw InvalidTypeException::typeError('string', $value);
+        throw new InvalidTypeException('Expected string.');
     }
     final public static function fromOrNull(mixed $value, bool $nullIfInvalid = \false): ?string
     {
@@ -37,7 +37,7 @@ abstract class StringType implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $e) {
-            throw $e->wrap($key);
+            throw $e->wrap(esc_html($key));
         }
     }
     /**
@@ -53,7 +53,7 @@ abstract class StringType implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 }

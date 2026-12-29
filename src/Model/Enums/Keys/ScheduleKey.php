@@ -10,4 +10,6 @@ class ScheduleKey extends Enum
 
 	public const LEGACY_LEVEL_UNLOCK = 'scheduled_level_unlock_update';
 
+	public const EXPIRE_NOTIFICATION = 'fapi_member_expire_notification';
+
 }

@@ -3,7 +3,6 @@
 declare (strict_types=1);
 namespace FapiMember\Library\SmartEmailing\Types;
 
-use FapiMember\Library\Nette\Utils\Json;
 use ReflectionClass;
 use ReflectionClassConstant;
 abstract class Enum
@@ -59,8 +58,7 @@ abstract class Enum
             throw new \Exception(\sprintf('"%s" is not a subclass of "%s"', static::class, self::class));
         }
         if (!static::isValidValue($value)) {
-            $availableValues = static::getAvailableValues();
-            throw new InvalidTypeException(\sprintf('%s [%s] is not a valid value for %s, accepted values: %s', \is_object($value) ? \get_class($value) : Json::encode($value), \gettype($value), static::class, \implode(', ', $availableValues)));
+            throw new InvalidTypeException(\sprintf('Invalid value for %s.', static::class));
         }
     }
     /**
@@ -95,7 +93,7 @@ abstract class Enum
     protected function checkSameEnum(self $that): void
     {
         if (\get_class($that) !== static::class) {
-            throw new InvalidTypeException(\sprintf('Operation supported only for enum of same class: %s given, %s expected', \get_class($that), static::class));
+            throw new InvalidTypeException(\sprintf('Expected another instance of %s.', static::class));
         }
     }
     /**
@@ -108,7 +106,7 @@ abstract class Enum
             self::checkType($value);
             $key = self::getValueIndex($value);
             if (isset($index[$key])) {
-                throw new InvalidTypeException(\sprintf('Value %s [%s] is specified in %s\'s available values multiple times', $value, \gettype($value), static::class));
+                throw new InvalidTypeException(\sprintf('Duplicate enum value in %s.', static::class));
             }
             $index[$key] = \true;
         }
@@ -118,17 +116,7 @@ abstract class Enum
         if (\is_scalar($value) || $value === null) {
             return;
         }
-        if (\is_object($value)) {
-            $valueType = \get_class($value);
-            $printableValue = \get_class($value);
-        } elseif (\is_array($value)) {
-            $valueType = '';
-            $printableValue = Json::encode($value);
-        } else {
-            $valueType = \gettype($value);
-            $printableValue = Json::encode($value);
-        }
-        throw new InvalidTypeException(\sprintf('%s expected, %s [%s] given', 'int|string|float|bool|null', $printableValue, $valueType));
+        throw new InvalidTypeException('Expected a scalar enum value or null.');
     }
     /**
      * @param \ReflectionClass<static> $classReflection

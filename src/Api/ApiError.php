@@ -10,7 +10,7 @@ final class ApiError extends RuntimeException
 	/** @param array<string, mixed> $data */
 	public function __construct(private readonly array $data)
 	{
-		parent::__construct($data['description'] ?? $data['alert']['message']);
+		parent::__construct(esc_html($data['description'] ?? $data['alert']['message']));
 	}
 
 	public function toResponse(): WP_REST_Response

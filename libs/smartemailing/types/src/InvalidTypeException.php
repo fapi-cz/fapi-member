@@ -3,7 +3,6 @@
 declare (strict_types=1);
 namespace FapiMember\Library\SmartEmailing\Types;
 
-use FapiMember\Library\SmartEmailing\Types\Helpers\StringHelpers;
 class InvalidTypeException extends \RuntimeException
 {
     final public function __construct(string $message = '', int $code = 0, ?\Throwable $previous = null)
@@ -13,8 +12,7 @@ class InvalidTypeException extends \RuntimeException
     public static function typeError(string $expected, mixed $value): self
     {
         $type = self::getType($value);
-        $description = self::getDescription($value);
-        return new static('Expected ' . $expected . ', got ' . $type . $description);
+        return new static('Expected ' . $expected . ', got ' . $type);
     }
     /**
      * @param array<string> $expected
@@ -22,8 +20,7 @@ class InvalidTypeException extends \RuntimeException
     public static function typesError(array $expected, mixed $value): self
     {
         $type = self::getType($value);
-        $description = self::getDescription($value);
-        return new static('Expected types ' . '[' . \implode(', ', $expected) . ']' . ', got ' . $type . $description);
+        return new static('Expected types ' . '[' . \implode(', ', $expected) . ']' . ', got ' . $type);
     }
     public static function missingKey(string $key): self
     {
@@ -45,17 +42,5 @@ class InvalidTypeException extends \RuntimeException
             $type = 'float';
         }
         return $type;
-    }
-    private static function getDescription(mixed $value): string
-    {
-        $description = '';
-        if (\is_scalar($value)) {
-            $stringValue = (string) $value;
-            $stringValue = StringHelpers::sanitize($stringValue);
-            $description = ' (' . $stringValue . ')';
-        } elseif (\is_object($value)) {
-            $description = ' (' . \get_class($value) . ')';
-        }
-        return $description;
     }
 }

@@ -2,15 +2,21 @@
 
 use FapiMember\Api\V2\ApiController;
 use FapiMember\Container\Container;
+use FapiMember\Divi5\FormModule;
 use FapiMember\FapiMemberPlugin;
+use FapiMember\Library\SmartEmailing\Types\BoolType;
+use FapiMember\Library\SmartEmailing\Types\IntType;
+use FapiMember\Library\SmartEmailing\Types\InvalidTypeException;
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
+use FapiMember\Model\Enums\Keys\ScheduleKey;
 use FapiMember\Model\Enums\Keys\SessionKey;
 use FapiMember\Model\Enums\PostValue;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
 use FapiMember\Repository\MembershipRepository;
+use FapiMember\Repository\NotificationRepository;
 use FapiMember\Repository\PageRepository;
 use FapiMember\Service\MembershipService;
 use FapiMember\Service\RedirectService;
@@ -29,6 +35,17 @@ $check = static function (bool $passed, string $message) use (&$failures): void 
 };
 
 $check(FormEmbed::getScriptUrl('abc_1-2') === 'https://form.fapi.cz/script.php?id=abc_1-2', 'Valid form path was rejected.');
+$embed = FormModule::renderEmbed(['formPath' => ['innerContent' => ['desktop' => ['value' => 'abc_1-2']]]]);
+$check(str_contains($embed, 'src="https://form.fapi.cz/script.php?id=abc_1-2"'), 'Divi lost the form embed.');
+$check(FormModule::renderEmbed([]) === '', 'An empty form must not load a script.');
+$check(BoolType::from('TRUE') && !BoolType::from('FaLsE'), 'Boolean settings must accept mixed case.');
+$check(IntType::from('-3') === -3 && IntType::from('42.0') === 42, 'Stored numeric values must still load.');
+try {
+	IntType::extract(['<key>' => '<secret>'], '<key>');
+	$check(false, 'An invalid integer was accepted.');
+} catch (InvalidTypeException $error) {
+	$check(!str_contains($error->getMessage(), '<') && !str_contains($error->getMessage(), 'secret'), 'Input leaked into a validation error.');
+}
 foreach (['', 'a"b', 'a&other=1', [], null] as $path) {
 	$check(FormEmbed::getScriptUrl($path) === null, 'Invalid form path was accepted.');
 }
@@ -431,6 +448,36 @@ foreach ($notifications as $kind => $data) {
 	$check(rest_do_request($request)->get_status() === 400, 'A replayed notification was accepted.');
 	$check($memberships->getOneByUserIdAndLevelId($userId, $levelId)?->getUntil() == $until, 'A replay extended access.');
 }
+
+$changes = Container::get(MembershipChangeRepository::class);
+$cutoff = current_datetime()->modify('+1 day');
+$check($changes->getForLevels([]) === [], 'An empty list must not result in invalid SQL.');
+$check($changes->getForLevels([['id' => $levelId]]) !== [], 'History missing for selected level.');
+$check($changes->findLastChange($userId, $levelId, $cutoff)?->getLevelId() === $levelId, 'Latest change missing.');
+$check($changes->findLastChange($userId, $levelId, $cutoff->modify('-2 days')) === null, 'History ignored the cutoff.');
+foreach ([[$levelId, $sectionId], []] as $filterIds) {
+	$first = $changes->getFirstCreatedForLevels($filterIds);
+	$last = $changes->getLastChangesForLevels($filterIds, $cutoff);
+	foreach ([$levelId, $sectionId] as $id) {
+		$check(isset($first[$id . '-' . $userId], $last[$id . '-' . $userId]), 'Missing first or last change for a level.');
+	}
+}
+$activity = Container::get(MemberActivityRepository::class);
+$activity->addActivity($userId);
+$activity->updateActivity($userId);
+$check(count($activity->getOneForPeriod($userId, $cutoff->modify('-2 days'), $cutoff)) === 1, 'Expected one daily activity.');
+$ids = array_column($activity->getAllForPeriod($cutoff->modify('-2 days'), $cutoff), 'user_id');
+$check(in_array($userId, array_map('intval', $ids), true), 'Active user missing from the reporting period.');
+
+$preventExpiry = static fn($result, $event) => $event->hook === ScheduleKey::EXPIRE_NOTIFICATION ? false : $result;
+add_filter('pre_schedule_event', $preventExpiry, 10, 2);
+$check(NotificationRepository::claim(501, null, [$levelId], 15) === null, 'A failed expiry schedule must reject the claim.');
+remove_filter('pre_schedule_event', $preventExpiry, 10);
+$claim = NotificationRepository::claim(501, null, [$levelId], 15);
+$check($claim !== null && wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim]) > $now, 'Failed scheduling blocked a retry.');
+$check(NotificationRepository::claim(501, null, [$levelId], 15) === null, 'Duplicate claim accepted.');
+do_action(ScheduleKey::EXPIRE_NOTIFICATION, $claim);
+$check(get_option($claim) === false && !wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim]), 'Expired receipt still present.');
 
 $existingId = wp_insert_user([
 	'user_login' => 'existing', 'user_email' => 'existing@example.test', 'user_pass' => wp_generate_password(), 'role' => 'subscriber',

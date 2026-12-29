@@ -7,6 +7,7 @@ use FapiMember\Model\Enums\Keys\ScheduleKey;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
+use FapiMember\Repository\NotificationRepository;
 use FapiMember\Service\RedirectService;
 
 if (PHP_SAPI !== 'cli' || getenv('WORDPRESS_TABLE_PREFIX') !== 'fapi_member_test_ci_') {
@@ -202,6 +203,11 @@ if ($argv[1] === 'current-statistics') {
 		throw new RuntimeException('The next request must use both current histories without recreating the old activity table.');
 	}
 	echo "Empty legacy table selection checks passed.\n";
+	$claim = NotificationRepository::claim(null, 510, [1], 30);
+	if ($claim === null || !wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim])) {
+		throw new RuntimeException('Missing notification receipt before uninstall.');
+	}
+	update_option('fapi_member_test_claim', $claim);
 	deactivate_plugins($plugin);
 	exit;
 }
@@ -329,6 +335,7 @@ if ($testUnlockMigration) {
 }
 
 if ($argv[1] === 'uninstall') {
+	$claim = get_option('fapi_member_test_claim');
 	update_option('fapiMemberApiToken', 'unmigrated-test-token');
 	$levelId = (int) get_option('fapi_member_test_level_id');
 	if ((get_option('fapi_member_post_types')[$levelId] ?? null) !== ['lesson_type']) {
@@ -339,6 +346,9 @@ if ($argv[1] === 'uninstall') {
 	}
 	if (get_option(OptionKey::POST_TYPES) !== false) {
 		throw new RuntimeException('Uninstall must remove post type restrictions.');
+	}
+	if (get_option($claim) !== false || wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim]) !== false) {
+		throw new RuntimeException('Uninstall must remove notification receipts and cleanup events.');
 	}
 	exit;
 }

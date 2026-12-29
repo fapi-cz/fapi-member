@@ -2,6 +2,8 @@
 
 namespace FapiMember\Repository;
 
+use FapiMember\Model\Enums\Keys\ScheduleKey;
+
 final class NotificationRepository
 {
 	private const PREFIX = 'fapi_member_notification_';
@@ -9,28 +11,26 @@ final class NotificationRepository
 	/** @param array<int> $levelIds */
 	public static function claim(int|null $invoiceId, int|null $voucherId, array $levelIds, int|null $days): string|null
 	{
-		global $wpdb;
-
 		sort($levelIds);
 		$key = self::PREFIX . hash('sha256', wp_json_encode([$invoiceId, $voucherId, $levelIds, $days]));
+		if (!add_option($key, '1', '', false)) {
+			return null;
+		}
 
-		$claimed = $wpdb->query($wpdb->prepare(
-			"INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %d, 'no')",
-			$key,
-			current_datetime()->getTimestamp() + HOUR_IN_SECONDS,
-		));
+		$expires = current_datetime()->getTimestamp() + HOUR_IN_SECONDS;
+		if (!wp_schedule_single_event($expires, ScheduleKey::EXPIRE_NOTIFICATION, [$key])) {
+			delete_option($key);
+			return null;
+		}
 
-		return $claimed === 1 ? $key : null;
+		return $key;
 	}
 
-	public static function deleteBefore(int $timestamp): void
+	public static function release(string $key): void
 	{
-		global $wpdb;
-
-		$wpdb->query($wpdb->prepare(
-			"DELETE FROM $wpdb->options WHERE option_name LIKE %s AND option_value < %d",
-			$wpdb->esc_like(self::PREFIX) . '%',
-			$timestamp,
-		));
+		if (str_starts_with($key, self::PREFIX)) {
+			wp_clear_scheduled_hook(ScheduleKey::EXPIRE_NOTIFICATION, [$key]);
+			delete_option($key);
+		}
 	}
 }

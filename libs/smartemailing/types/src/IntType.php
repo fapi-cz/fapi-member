@@ -3,7 +3,6 @@
 declare (strict_types=1);
 namespace FapiMember\Library\SmartEmailing\Types;
 
-use FapiMember\Library\Nette\Utils\Validators;
 use FapiMember\Library\SmartEmailing\Types\Helpers\ExtractableHelpers;
 abstract class IntType implements ExtractableTypeInterface
 {
@@ -12,13 +11,14 @@ abstract class IntType implements ExtractableTypeInterface
      */
     final public static function from($value): int
     {
-        if (Validators::isNumericInt($value)) {
+        if (\is_int($value) || (\is_string($value) && \preg_match('#^[+-]?[0-9]+$#D', $value))) {
             return (int) $value;
         }
-        if (Validators::isNumeric($value) && (int) $value === (int) \ceil(\abs((float) $value))) {
+        $numeric = \is_float($value) || (\is_string($value) && \preg_match('#^[+-]?([0-9]++\.?[0-9]*|\.[0-9]+)$#D', $value));
+        if ($numeric && (int) $value === (int) \ceil(\abs((float) $value))) {
             return (int) $value;
         }
-        throw InvalidTypeException::typeError('int', $value);
+        throw new InvalidTypeException('Expected int.');
     }
     final public static function fromOrNull(mixed $value, bool $nullIfInvalid = \false): ?int
     {
@@ -44,7 +44,7 @@ abstract class IntType implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $e) {
-            throw $e->wrap($key);
+            throw $e->wrap(esc_html($key));
         }
     }
     /**
@@ -60,7 +60,7 @@ abstract class IntType implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 }

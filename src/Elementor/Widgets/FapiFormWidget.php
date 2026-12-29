@@ -69,7 +69,7 @@ final class FapiFormWidget extends Widget_Base {
 
 		$url = FormEmbed::getScriptUrl($settings['path'] ?? null);
 		if ($url !== null) {
-			echo '<script type="text/javascript" src="' . esc_url($url) . '"></script>';
+			wp_print_script_tag(['src' => $url]);
 		}
 	}
 

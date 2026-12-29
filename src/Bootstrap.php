@@ -9,6 +9,7 @@ use FapiMember\Divi\FapiMemberDivi;
 use FapiMember\Divi5\FapiMemberDivi5;
 use FapiMember\Mioweb\FapiMemberMioweb;
 use FapiMember\Model\Enums\Keys\OptionKey;
+use FapiMember\Model\Enums\Keys\ScheduleKey;
 use FapiMember\Model\Enums\Types\MembershipChangeType;
 use FapiMember\Model\Enums\Types\RequestMethodType;
 use FapiMember\Model\Enums\UserPermission;
@@ -143,11 +144,14 @@ final class Bootstrap
 		$this->addAdminHooks();
 		$this->registerUserFapiMemberTableColumn();
 
-		add_action('init', function () {
-			if (!is_textdomain_loaded('fapi-member')) {
-				load_plugin_textdomain('fapi-member', false, 'fapi-member/languages');
-			}
-		}, 1);
+		if (version_compare($GLOBALS['wp_version'], '6.8', '<')) {
+			add_action('init', static function (): void {
+				$file = 'fapi-member-' . sanitize_file_name(determine_locale()) . '.mo';
+				if (!is_textdomain_loaded('fapi-member') && !is_file(WP_LANG_DIR . '/plugins/' . $file)) {
+					load_textdomain('fapi-member', FAPI_MEMBER_PLUGIN_PATH . 'languages/' . $file);
+				}
+			}, 1);
+		}
 
 		add_action('init', [$this, 'registerPublicStyles']);
 		add_action('wp_enqueue_scripts', [$this, 'enqueueLevelSelectionStyle']);
@@ -210,9 +214,7 @@ final class Bootstrap
 		add_action('init', [$this, 'addShortcodes']);
 		add_action('init', [$this->fapiMemberPlugin, 'checkTimedLevelUnlock']);
 		add_action('init', [$this->statisticsService, 'handleUserActive']);
-		add_action('wp_scheduled_delete', static function (): void {
-			NotificationRepository::deleteBefore(current_datetime()->getTimestamp());
-		});
+		add_action(ScheduleKey::EXPIRE_NOTIFICATION, [NotificationRepository::class, 'release']);
 	}
 
 	private function addAdminHooks(): void

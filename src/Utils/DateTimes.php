@@ -40,9 +40,7 @@ abstract class DateTimes implements ExtractableTypeInterface
 			}
 		}
 
-		throw new InvalidTypeException(
-			'Value ' . $value . ' must be string in ' . Format::DATE_TIME . ' format'
-		);
+		throw new InvalidTypeException('Expected a date and time in Y-m-dTH:i:s format.');
 	}
 
     /**
@@ -58,7 +56,7 @@ abstract class DateTimes implements ExtractableTypeInterface
         try {
             return self::from($value);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 
@@ -79,7 +77,7 @@ abstract class DateTimes implements ExtractableTypeInterface
         try {
             return self::fromOrNull($value, $nullIfInvalid);
         } catch (InvalidTypeException $exception) {
-            throw $exception->wrap($key);
+            throw $exception->wrap(esc_html($key));
         }
     }
 

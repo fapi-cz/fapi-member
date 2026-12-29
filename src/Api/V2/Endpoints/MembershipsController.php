@@ -332,7 +332,7 @@ class MembershipsController
 				$user = $this->userService->getOrCreateUser($userData, $props);
 			} finally {
 				if ($claim !== null && !isset($user)) {
-					delete_option($claim);
+					NotificationRepository::release($claim);
 				}
 			}
 

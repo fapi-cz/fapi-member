@@ -5,6 +5,7 @@ namespace FapiMember;
 // if uninstall.php is not called by WordPress, die
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
+use FapiMember\Model\Enums\Keys\ScheduleKey;
 use FapiMember\Repository\NotificationRepository;
 
 if (!defined('WP_UNINSTALL_PLUGIN')) {
@@ -13,7 +14,11 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
-NotificationRepository::deleteBefore(PHP_INT_MAX);
+foreach (get_option('cron', []) as $fapiMemberEvents) {
+	foreach ($fapiMemberEvents[ScheduleKey::EXPIRE_NOTIFICATION] ?? [] as $fapiMemberEvent) {
+		NotificationRepository::release($fapiMemberEvent['args'][0]);
+	}
+}
 
 foreach ([
 	OptionKey::API_CHECKED,
