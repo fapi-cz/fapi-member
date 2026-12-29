@@ -143,7 +143,9 @@ potřebuje každá služba vlastní klíč FAPI Member a stabilní ID události.
 
 Ve WordPressu otevřete **FAPI Member → Propojení**. Vytvořte pojmenovaný klíč
 pro každou službu zvlášť. Celou hodnotu uvidíte jen při vytvoření. V nastavení
-propojení ve FAPI uložte klíč k příslušnému webu. Pro Make nebo vlastní
+propojení ve FAPI upravte stávající web, zvolte **FAPI Member 2.4 a vyšší**,
+vložte klíč a uložte. Přechod je pro toto propojení nevratný. Weby s verzí
+2.3 a nižší mohou ve stejném účtu dál používat původní způsob. Pro Make nebo vlastní
 aplikaci nastavte hlavičku `X-FAPI-Member-Key` v zabezpečeném úložišti služby.
 Klíč patří pouze na server a nesmí být v URL ani v klientském JavaScriptu.
 Umožňuje vytvořit člena a udělit přístup do všech úrovní na tomto webu.

@@ -61,9 +61,14 @@ export default function MembershipKeys() {
     return (
         <section className="fm-membership-keys">
             <div className="fm-key-warning">
-                <strong>FAPI Member 2.4.2 vyžaduje nový API klíč</strong>
-                <p>Bez klíče se po nákupu nepřidá ani neprodlouží členství. Stávající přístupy zůstanou platné.</p>
-                <p>Pro FAPI, Make a další služby vytvořte samostatné klíče.</p>
+                <strong>Po aktualizaci na FAPI Member 2.4.2 znovu propojte web s FAPI</strong>
+                <p>Z bezpečnostních důvodů potřebujete nový API klíč. Bez něj se po nákupu nepřidá ani neprodlouží členství. Stávající přístupy zůstanou platné.</p>
+                <ol>
+                    <li>Vytvořte níže klíč pro FAPI a hned ho zkopírujte.</li>
+                    <li>Ve FAPI otevřete <strong>Nastavení → Propojení aplikací → FAPI Member</strong> a upravte stávající propojení tohoto webu.</li>
+                    <li>Zvolte <strong>FAPI Member 2.4 a vyšší</strong>, vložte klíč a klikněte na <strong>Uložit</strong>. K verzi 2.3 se pak už v tomto propojení nelze vrátit.</li>
+                </ol>
+                <p>Pro Make a každou další službu vytvořte samostatný klíč.</p>
                 {created ? (
                     <div className="fm-key-controls">
                         <label htmlFor="fm-new-key">Nový API klíč</label>

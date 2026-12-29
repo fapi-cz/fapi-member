@@ -59,12 +59,12 @@ Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You ca
 == Upgrade Notice ==
 
 = 2.4.2 =
-Action required for automated access. Create a key for each service in FAPI Member → Propojení and save it in that service. Custom integrations must send X-FAPI-Member-Key and event_id. Old notifications will fail. Existing memberships remain valid.
+Reconnect after updating. Create a key in FAPI Member → Propojení. Edit the existing site in FAPI, select FAPI Member 2.4 or later and save the key. Until then, new memberships and renewals will fail. Existing access remains valid.
 
 == Changelog ==
 
 = 2.4.2 =
-* **Action required.** Create a separate FAPI Member API key for FAPI, Make or each custom integration. In FAPI, edit the existing FAPI Member connection and save the new key.
+* **Action required.** Create a separate FAPI Member API key for FAPI, Make or each custom integration. In FAPI, edit the existing connection, select FAPI Member 2.4 or later and save the new key. This change is permanent for that connection. Other websites may still use the original method.
 * Replace invoice and voucher verification with local authorization. Old notifications can no longer grant or extend access. Existing memberships are unchanged.
 * Require an event ID for each grant. Retrying the same event with the same key does not extend access twice. Reject changed data for a processed event.
 * Show a red migration notice and let administrators revoke individual keys.

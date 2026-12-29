@@ -26,7 +26,8 @@ po registraci a Retuš dostanou jen kupující dražší varianty.
    nepovolujte automatické odemčení ani odemčení tlačítkem.
 6. V **FAPI Member → Propojení** vytvořte klíč s názvem FAPI. Hned ho zkopírujte.
    Ve FAPI v **Nastavení → Propojení aplikací → FAPI Member** otevřete propojení
-   svého webu nebo ho přidejte. Uložte adresu webu s HTTPS a nový klíč.
+   svého webu nebo ho přidejte. Zvolte **FAPI Member 2.4 a vyšší**, zkontrolujte
+   HTTPS adresu webu, vložte klíč a klikněte na **Uložit**.
 7. Ve FAPI nastavte pravidlo pro správný produkt, událost a cílový web. Pro
    přístup po úhradě zvolte událost zaplacení. Základní variantě přiřaďte
    Fotografování a dražší variantě Retuš. Přidáním Retuše získá člen automaticky
@@ -110,8 +111,11 @@ pro jednotlivé členy vyřaďte ze sdílené mezipaměti.
 
 **Po aktualizaci nastavte klíč podle kroku 6.** Dokud ho neuložíte také
 v prodejním systému, nové nákupy ani prodloužení se do členství nepromítnou.
-Dosavadní členství zůstávají platná. U stávajícího webu upravte původní
-propojení, aby dál fungovala pravidla navázaná na jeho ID. Zkontrolujte
+Dosavadní členství zůstávají platná. Ve FAPI v **Nastavení → Propojení aplikací
+→ FAPI Member** upravte původní propojení webu, aby dál fungovala pravidla
+navázaná na jeho ID. Zvolte **FAPI Member 2.4 a vyšší**, vložte klíč a klikněte
+na **Uložit**. Poté už toto propojení nelze přepnout zpět na 2.3. Ostatní weby
+mohou dál používat původní verzi, dokud je také neaktualizujete. Zkontrolujte
 objednávky z doby přechodu a po nastavení znovu odešlete neúspěšné pokyny.
 
 Pro Make, další účet FAPI nebo vlastní obchod vytvořte vždy samostatný klíč.
