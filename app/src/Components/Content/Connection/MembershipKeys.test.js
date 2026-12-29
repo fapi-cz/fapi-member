@@ -21,7 +21,8 @@ test('shows a key once and revokes only the selected connection', async () => {
     const root = createRoot(container);
     try {
         await act(async () => root.render(<MembershipKeys/>));
-        expect(container.querySelector('.fm-key-warning').textContent).toContain('2.4.2');
+        expect(container.querySelector('.fm-key-warning').textContent).toContain('starší než 2.4.2');
+        expect(container.querySelector('.fm-key-warning').textContent).toContain('ponechte ho beze změny');
         expect(container.querySelector('.fm-key-warning').textContent).toContain('FAPI Member 2.4 a vyšší');
         expect(container.querySelector('.fm-key-warning').textContent).toContain('upravte stávající propojení');
         await act(async () => userEvent.type(container.querySelector('#fm-key-name'), 'Make'));

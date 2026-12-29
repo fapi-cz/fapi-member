@@ -95,6 +95,10 @@ require 'wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 $plugin = 'fapi-member/fapi-member.php';
 if ($argv[1] === 'activate') {
+	if (array_keys(get_plugins('/fapi-member')) !== ['fapi-member.php']) {
+		throw new RuntimeException('WordPress must detect only the main FAPI Member plugin after ZIP upload.');
+	}
+
 	add_filter('pre_http_request', static function (): never {
 		throw new RuntimeException('Unexpected HTTP request during activation.');
 	});

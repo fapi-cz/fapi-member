@@ -5,7 +5,7 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.4.2
+Stable tag: 2.4.3
 
 Manage access to members-only pages and online courses. Connect FAPI, Make or your own sales system to grant or extend access after a purchase.
 
@@ -58,10 +58,17 @@ Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You ca
 
 == Upgrade Notice ==
 
+= 2.4.3 =
+Fixes the activation link after a ZIP upload. Keep working 2.4.2 connections. When upgrading from an earlier version, create a FAPI Member key and save it in the existing FAPI connection.
+
 = 2.4.2 =
 Reconnect after updating. Create a key in FAPI Member → Propojení. Edit the existing site in FAPI, select FAPI Member 2.4 or later and save the key. Until then, new memberships and renewals will fail. Existing access remains valid.
 
 == Changelog ==
+
+= 2.4.3 =
+* Fix the invalid plugin header error after uploading a ZIP. WordPress now detects only the main FAPI Member plugin.
+* Clarify that sites already connected with a FAPI Member key in 2.4.2 can keep their existing key.
 
 = 2.4.2 =
 * **Action required.** Create a separate FAPI Member API key for FAPI, Make or each custom integration. In FAPI, edit the existing connection, select FAPI Member 2.4 or later and save the new key. This change is permanent for that connection. Other websites may still use the original method.
