@@ -93,16 +93,6 @@ class ApiConnectionsController
 		update_option(OptionKey::API_CREDENTIALS, json_encode($credentials));
 		$credentialsValid = $this->apiService->checkCredentials();
 		update_option(OptionKey::API_CHECKED, $credentialsValid);
-		$webUrl = rtrim(get_site_url(), '/' ) . '/';
-
-		foreach ($this->apiService->getApiClients() as $apiClient) {
-			$connection = $apiClient->getConnection();
-
-			if ($connection === null) {
-				$connection = $this->apiService->createConnection($webUrl, $apiClient);
-				$apiClient->setConnection($connection);
-			}
-		}
 
 		if ($credentialsValid) {
 			return $this->apiController->callbackResponse([], Alert::API_FORM_SUCCESS);

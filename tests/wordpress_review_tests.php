@@ -9,12 +9,12 @@ use FapiMember\Library\SmartEmailing\Types\IntType;
 use FapiMember\Library\SmartEmailing\Types\InvalidTypeException;
 use FapiMember\Model\Enums\Keys\MetaKey;
 use FapiMember\Model\Enums\Keys\OptionKey;
-use FapiMember\Model\Enums\Keys\ScheduleKey;
 use FapiMember\Model\Enums\Keys\SessionKey;
 use FapiMember\Model\Enums\PostValue;
 use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MemberActivityRepository;
 use FapiMember\Repository\MembershipChangeRepository;
+use FapiMember\Repository\MembershipKeyRepository;
 use FapiMember\Repository\MembershipRepository;
 use FapiMember\Repository\NotificationRepository;
 use FapiMember\Repository\PageRepository;
@@ -231,6 +231,9 @@ wp_set_current_user(0);
 $token = get_option(OptionKey::TOKEN);
 $connection = new WP_REST_Request('POST', '/fapi/v1/check-connection');
 $connection->set_body(http_build_query(['token' => $token]));
+$check(rest_do_request($connection)->get_status() === 401, 'Legacy token accepted as a membership key.');
+$key = MembershipKeyRepository::create('Test');
+$connection->set_header('X-FAPI-Member-Key', $key);
 $check(rest_do_request($connection)->get_data() === ['success' => true], 'FAPI connection check failed.');
 $sectionRequest = new WP_REST_Request('GET', '/fapi/v2/sections');
 $sectionRequest->set_body(wp_json_encode(['token' => $token]));
@@ -260,7 +263,10 @@ $callback->set_query_params(['level' => [$sectionId], 'days' => 10]);
 $email = 'learner@example.test';
 $callback->set_body(http_build_query(['token' => 'invalid', 'email' => $email]));
 $check(rest_do_request($callback)->get_status() === 401 && !email_exists($email), 'Invalid token created a member.');
-$callback->set_body(http_build_query(['token' => $token, 'email' => $email, 'send_email' => 'false']));
+$callback->set_body(http_build_query(['token' => $token, 'email' => $email, 'event_id' => 'test-learner']));
+$check(rest_do_request($callback)->get_status() === 401 && !email_exists($email), 'Administrative token granted access via callback.');
+$callback->set_header('X-FAPI-Member-Key', $key);
+$callback->set_body(http_build_query(['email' => $email, 'send_email' => 'false', 'event_id' => 'test-learner']));
 $callback->set_query_params(['level' => [$sectionId . 'invalid']]);
 $check(rest_do_request($callback)->get_status() === 400 && !email_exists($email), 'Malformed level was converted into a valid ID.');
 $callback->set_query_params(['level' => [$sectionId], 'days' => 10]);
@@ -268,6 +274,7 @@ $check(rest_do_request($callback)->get_data() === [
 	'success' => true,
 	'data' => [FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION],
 ], 'FAPI callback response changed.');
+$check(MembershipKeyRepository::revoke(MembershipKeyRepository::identify($key)), 'Failed to remove temporary key.');
 $memberId = (int) email_exists($email);
 $check(get_userdata($memberId)->roles === ['fapi_member'] && !user_can($memberId, 'edit_posts'), 'A new member inherited another plugin’s role.');
 $memberships = Container::get(MembershipRepository::class);
@@ -364,90 +371,63 @@ $unlockRequest->set_body(wp_json_encode(['token' => $token]));
 $check(!$apiController->canAccess($unlockRequest), 'A plugin token must not replace the member’s unlock nonce.');
 
 wp_set_current_user(0);
-add_filter('pre_option_' . OptionKey::API_CREDENTIALS, static fn() => wp_json_encode([
-	['username' => 'other@example.test', 'token' => 'another-account'],
-	['username' => 'merchant@example.test', 'token' => 'test'],
-]));
-add_filter('pre_option_' . OptionKey::API_URL, static fn() => 'https://api.example.test/');
-add_filter('pre_http_request', static function ($pre, $args, $url): array {
-	if ($args['headers']['Authorization'] !== 'Basic ' . base64_encode('merchant@example.test:test')) {
-		throw new RuntimeException('Request used the wrong merchant account.');
-	}
-	$data = match ($url) {
-		'https://api.example.test/invoices/101' => [
-			'id' => 101, 'number' => 202601, 'customer' => ['email' => 'invoice@example.test'], 'items' => [], 'paid' => true,
-		],
-		'https://api.example.test/invoices/104' => [
-			'id' => 104, 'number' => 202604, 'customer' => ['email' => 'existing@example.test'],
-			'partial_parent' => 103, 'repayment_number' => 1,
-		],
-		'https://api.example.test/invoices/?partial_parent=103' => ['invoices' => [
-			['repayment_number' => 1], ['repayment_number' => 2], ['repayment_number' => 3],
-		]],
-		'https://api.example.test/vouchers/102' => [
-			'id' => 102, 'code' => 'sample', 'item_template_code' => 'product', 'status' => 'applied',
-			'applicant' => ['email' => 'voucher@example.test'],
-		],
-		'https://api.example.test/item_templates/?code=product' => ['item_templates' => [['id' => 103, 'code' => 'product']]],
-		default => throw new RuntimeException('Unexpected API request.'),
-	};
-	return ['body' => wp_json_encode($data), 'response' => ['code' => 200]];
-}, 10, 3);
-
-$now = current_datetime()->getTimestamp();
-$notifications = [
-	'invoice' => ['id' => 101, 'security' => sha1($now . '101202601'), 'send_email' => '0'],
-	'voucher' => ['voucher' => 102, 'security' => sha1($now . '102sample' . md5('103product'))],
-];
-$sign = static function (array $body, array $query, string|null $site = null): string {
-	$fields = $body + $query;
-	ksort($fields);
-	$message = "fapi-member-v1\n" . untrailingslashit($site ?? get_site_url()) . "\n" . http_build_query($fields, '', '&');
-	$body['member_signatures'] = hash_hmac('sha256', $message, 'unrelated') . ',' . hash_hmac('sha256', $message, 'test');
-
-	return http_build_query($body);
-};
-foreach ($notifications as $kind => $data) {
-	$request = new WP_REST_Request('POST', '/fapi/v1/callback');
-	$query = ['level' => [$levelId], 'days' => 10];
-	$request->set_query_params($query);
-	$body = ['time' => $now] + $data;
-	$request->set_body(http_build_query($body));
-	$check(rest_do_request($request)->get_status() === 401, 'Legacy notification without a grant signature was accepted.');
-	$request->set_body($sign($body, $query, 'https://other.example.test'));
-	$check(rest_do_request($request)->get_status() === 401, 'Another site’s notification was accepted.');
-	foreach ([['time' => $now - 301], ['time' => $now + 600], ['registered' => '2025-01-01'], ['until' => '2050-01-01'],
-		['id' => 101, 'voucher' => 102], ['token' => $token]] as $invalid) {
-		$request->set_body($sign($invalid + $body, $query));
-		$check(rest_do_request($request)->get_status() === 401, 'Unexpected notification field was accepted.');
-	}
-	$request->set_body($sign(['security' => 'invalid'] + $body, $query));
-	$check(rest_do_request($request)->get_status() === 400, 'Invalid document security was accepted.');
-	$signed = $sign($body, $query);
-	$request->set_body($signed);
-	foreach ([['level' => [$sectionId], 'days' => 10], ['level' => [$levelId, $sectionId], 'days' => 10],
-		['level' => [$levelId]], ['level' => [$levelId], 'days' => 11]] as $tampered) {
-		$request->set_query_params($tampered);
-		$check(rest_do_request($request)->get_status() === 401, 'The requested membership could be changed.');
-	}
-	$request->set_query_params($query);
-	$request->set_body($signed . '&send_email=1');
-	$check(rest_do_request($request)->get_status() === 401, 'Email delivery could be changed.');
-	$check(!email_exists($kind . '@example.test'), 'An invalid notification created a user.');
-	$request->set_body($signed);
-	$check(rest_do_request($request)->get_data()['success'] === true, 'Valid notification was rejected.');
-	$userId = (int) email_exists($kind . '@example.test');
-	$check(!is_user_logged_in(), 'A notification logged the new user in.');
-	$check(get_userdata($userId)->roles === ['fapi_member'] && !user_can($userId, 'edit_posts'), 'Unexpected member permissions.');
-	$check($userId > 0 && count($memberships->getActiveByUserId($userId, true)) === 2, 'Level must also grant its section.');
-	$membership = $memberships->getOneByUserIdAndLevelId($userId, $levelId);
-	$until = $membership?->getUntil();
-	$check($until !== null && $membership->getRegistered()->diff($until)->days === 10, 'Signed duration was not applied.');
-	$history = Container::get(MembershipChangeRepository::class)->getForUser($userId);
-	$check($history !== [] && $history[0]->toArray()['until'] !== null, 'The history did not store the expiry date.');
-	$check(rest_do_request($request)->get_status() === 400, 'A replayed notification was accepted.');
-	$check($memberships->getOneByUserIdAndLevelId($userId, $levelId)?->getUntil() == $until, 'A replay extended access.');
+add_filter('pre_http_request', static function (): never {
+	throw new RuntimeException('An external API must not be used to grant membership.');
+});
+$keyRequest = new WP_REST_Request('POST', '/fapi/v2/membershipKeys');
+$keyRequest->set_query_params(['action' => 'create']);
+$keyRequest->set_body(wp_json_encode(['name' => 'Make', 'token' => $token]));
+$check(rest_do_request($keyRequest)->get_status() === 401, 'Legacy token must not manage membership keys.');
+wp_set_current_user($adminId);
+$keyRequest->set_header('X-WP-Nonce', wp_create_nonce('wp_rest'));
+$keyRequest->set_header('Content-Type', 'application/json');
+$make = rest_do_request($keyRequest)->get_data();
+$keyRequest->set_body(wp_json_encode(['name' => 'FAPI']));
+$fapi = rest_do_request($keyRequest)->get_data();
+$check(count($fapi['keys']) === 2 && $make['key'] !== $fapi['key'], 'Two independent keys expected.');
+$check(array_keys($fapi['keys'][0]) === ['id', 'name', 'suffix'], 'Listing leaked key material.');
+$check(!str_contains(wp_json_encode(get_option(OptionKey::MEMBERSHIP_KEYS)), $make['key']), 'Raw key was saved.');
+wp_set_current_user(0);
+$grant = ['level' => [$levelId, $levelId], 'days' => 10, 'email' => 'invoice@example.test', 'send_email' => false];
+$request = new WP_REST_Request('POST', '/fapi/v1/callback');
+$request->set_body(http_build_query(['id' => 101, 'security' => 'old']));
+$check(rest_do_request($request)->get_status() === 401, 'Old invoice callback accepted.');
+$request->set_header('X-FAPI-Member-Key', $make['key']);
+$request->set_header('Content-Type', 'application/json');
+$request->set_body(wp_json_encode($grant));
+$check(rest_do_request($request)->get_status() === 400, 'Missing event_id accepted.');
+$grant['event_id'] = 'payment:101';
+$request->set_body(wp_json_encode($grant));
+$check(rest_do_request($request)->get_data()['success'] === true, 'External integration failed.');
+$userId = (int) email_exists($grant['email']);
+$check(!is_user_logged_in(), 'A notification logged the new user in.');
+$check(get_userdata($userId)->roles === ['fapi_member'] && !user_can($userId, 'edit_posts'), 'Unexpected member permissions.');
+$check(count($memberships->getActiveByUserId($userId, true)) === 2, 'Level must also grant its section.');
+$membership = $memberships->getOneByUserIdAndLevelId($userId, $levelId);
+$until = $membership?->getUntil();
+$check($until !== null && $membership->getRegistered()->diff($until)->days === 10, 'Duplicate level extended access.');
+$history = Container::get(MembershipChangeRepository::class)->getForUser($userId);
+$check($history !== [] && $history[0]->toArray()['until'] !== null, 'The history did not store the expiry date.');
+$check(rest_do_request($request)->get_data()['data']['duplicate'] === true, 'Retry was not acknowledged.');
+foreach ([['days' => 15], ['level' => [$sectionId]], ['email' => 'unintended@example.test'], ['send_email' => true]] as $change) {
+	$request->set_body(wp_json_encode($change + $grant));
+	$check(rest_do_request($request)->get_status() === 409, 'Changed event accepted.');
 }
+$check(!email_exists('unintended@example.test'), 'A conflict created a user.');
+$check($memberships->getOneByUserIdAndLevelId($userId, $levelId)?->getUntil() == $until, 'A replay extended access.');
+$request->set_body(wp_json_encode(['event_id' => 'payment:102'] + $grant));
+$check(rest_do_request($request)->get_status() === 200, 'A new payment could not extend membership.');
+$check($memberships->getOneByUserIdAndLevelId($userId, $levelId)?->getUntil() == $until->modify('+10 days'), 'New payment did not extend membership.');
+
+wp_set_current_user($adminId);
+$keyRequest->set_query_params(['action' => 'revoke']);
+$keyRequest->set_body(wp_json_encode(['id' => $make['keys'][0]['id']]));
+$check(rest_do_request($keyRequest)->get_data() === [$fapi['keys'][1]], 'Unexpected revoked key.');
+wp_set_current_user(0);
+$check(rest_do_request($request)->get_status() === 401, 'A revoked key was accepted.');
+$request->set_header('X-FAPI-Member-Key', $fapi['key']);
+$request->set_body(wp_json_encode(['email' => 'voucher@example.test'] + $grant));
+$check(rest_do_request($request)->get_status() === 200 && email_exists('voucher@example.test'), 'A second integration cannot reuse its own event ID.');
 
 $changes = Container::get(MembershipChangeRepository::class);
 $cutoff = current_datetime()->modify('+1 day');
@@ -502,28 +482,26 @@ $history = $changes->getForUser($userId);
 $changes->addChange($history[0]);
 $check(count($changes->getForUser($userId)) === count($history) + 1, 'An insert must invalidate cached membership history.');
 
-$preventExpiry = static fn($result, $event) => $event->hook === ScheduleKey::EXPIRE_NOTIFICATION ? false : $result;
-add_filter('pre_schedule_event', $preventExpiry, 10, 2);
-$check(NotificationRepository::claim(501, null, [$levelId], 15) === null, 'A failed expiry schedule must reject the claim.');
-remove_filter('pre_schedule_event', $preventExpiry, 10);
-$claim = NotificationRepository::claim(501, null, [$levelId], 15);
-$check($claim !== null && wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim]) > $now, 'Failed scheduling blocked a retry.');
-$check(NotificationRepository::claim(501, null, [$levelId], 15) === null, 'Duplicate claim accepted.');
-do_action(ScheduleKey::EXPIRE_NOTIFICATION, $claim);
-$check(get_option($claim) === false && !wp_next_scheduled(ScheduleKey::EXPIRE_NOTIFICATION, [$claim]), 'Expired receipt still present.');
+$claim = NotificationRepository::claim('test', 'pending', 'digest');
+$check($claim !== null, 'First delivery could not acquire the event.');
+try {
+	NotificationRepository::claim('test', 'pending', 'digest');
+	$check(false, 'Concurrent delivery was allowed.');
+} catch (\FapiMember\Api\ApiError $exception) {
+	$check($exception->toResponse()->get_status() === 503, 'Concurrent delivery should be retried.');
+}
+NotificationRepository::complete($claim, 'digest');
 
 $existingId = wp_insert_user([
 	'user_login' => 'existing', 'user_email' => 'existing@example.test', 'user_pass' => wp_generate_password(), 'role' => 'subscriber',
 ]);
 $request = new WP_REST_Request('POST', '/fapi/v1/callback');
-$body = ['time' => $now, 'id' => 104, 'security' => sha1($now . '104202604'), 'send_email' => '0'];
-foreach ([10, null] as $days) {
-	$query = ['level' => [$levelId]];
-	if ($days !== null) {
-		$query['days'] = $days;
-	}
-	$request->set_query_params($query);
-	$request->set_body($sign($body, $query));
+$request->set_header('X-FAPI-Member-Key', $fapi['key']);
+foreach ([4, null] as $days) {
+	$request->set_body(http_build_query([
+		'event_id' => 'invoice:' . ($days ?? 'unlimited'), 'email' => 'existing@example.test',
+		'level' => [$levelId], 'days' => $days, 'send_email' => '0',
+	]));
 	$check(rest_do_request($request)->get_data()['success'] === true, 'An existing user could not receive membership.');
 	$membership = $memberships->getOneByUserIdAndLevelId($existingId, $levelId);
 	$check($membership !== null && $membership->isUnlimited() === ($days === null), 'Unexpected membership type.');

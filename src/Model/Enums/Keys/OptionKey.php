@@ -22,6 +22,8 @@ class OptionKey extends Enum
 
 	const TOKEN = 'fapi_member_api_token';
 
+	const MEMBERSHIP_KEYS = 'fapi_member_membership_keys';
+
 	const IS_DEVELOPMENT = 'fapi_member_is_development';
 
 	const LEGACY_OPTIONS_MIGRATED = 'fapi_member_legacy_options_migrated';

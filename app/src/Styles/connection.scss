@@ -1,5 +1,57 @@
 @import "vars";
 
+#fapi-member-settings {
+  .fm-membership-keys {
+    padding: 10px;
+    overflow-wrap: anywhere;
+
+    .fm-key-revoke {
+      border: 0;
+      background: transparent;
+      color: #b42318;
+      cursor: pointer;
+    }
+  }
+
+  .fm-key-warning {
+    background: #fff3f1;
+    color: #851a14;
+    border: 1px solid #d63638;
+    border-left-width: 5px;
+    border-radius: $borderRadius;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+
+    strong {
+      font-size: 18px;
+      line-height: 1.4;
+      color: #b42318;
+    }
+
+    p { color: inherit !important; }
+    button {
+      background: #bd241a;
+      color: white;
+      border: 0;
+      border-radius: $borderRadius;
+      padding: 10px 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .fm-key-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 15px 0;
+
+      label { font-weight: bold; }
+      input { flex: 1 1 230px; min-width: 0; padding: 4px 10px; }
+    }
+  }
+}
+
 :where(#fapi-member-settings) .content-connection {
   padding: 10px;
   display: grid;

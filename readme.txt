@@ -5,9 +5,9 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.4.1
+Stable tag: 2.4.2
 
-Manage access to members-only pages, online courses and premium content. Connect FAPI to grant or extend access after a purchase.
+Manage access to members-only pages and online courses. Connect FAPI, Make or your own sales system to grant or extend access after a purchase.
 
 == Description ==
 
@@ -19,10 +19,10 @@ WP Cerber Security, Anti-spam & Malware Scan may prevent the plugin from creatin
 
 == External services ==
 
-You can manage memberships manually without connecting a FAPI account.
+You can manage memberships manually or connect a sales system without a FAPI account. In FAPI Member → Propojení, create a separate key for each system. Each key allows its holder to create member accounts and grant or extend access to any level on this site. Copy it immediately and store it securely. Revoke a key here to disconnect just that system.
 
-* When you set up a connection, the plugin uses your account email and API key to authenticate with the [FAPI API](https://api.fapi.cz/). It verifies the connection and license, retrieves account details and lists available order forms. It sends your site URL when registering the connection.
-* To verify a signed membership notification, the plugin may send an invoice ID, installment plan ID, voucher ID or product code to FAPI. It receives the details required to verify the notification and grant or renew access, including the customer's email address and, when available, their name.
+* If you connect a FAPI account for order forms or license checks, the plugin uses your account email and FAPI API key to authenticate with the [FAPI API](https://api.fapi.cz/). It verifies the connection and license, retrieves account details and lists available order forms.
+* For automated access, the connected system sends the FAPI Member key over HTTPS, an event ID, the customer's email, membership levels and optionally their name, access duration and email preference. The plugin checks the key and event locally. It makes no invoice or voucher lookup at FAPI. See the [integration instructions](https://github.com/fapi-cz/fapi-member#api-a-callback).
 * When a visitor opens a page with an embedded FAPI order form, their browser requests a script from [form.fapi.cz](https://form.fapi.cz/) with the form ID. FAPI receives standard request information, including the visitor's IP address. The visitor submits order details directly to FAPI.
 * Opening the [FAPI Member Pro offer](https://page.fapi.cz/10559/fapi-member-pro) from the dashboard may prefill billing details from the first connected account. The link can include an email address, name or company, company registration number, tax IDs and address.
 
@@ -56,7 +56,18 @@ Connect your FAPI account in the plugin settings first. Then select a form in th
 
 Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You can [review FAPI Member on WordPress.org](https://wordpress.org/plugins/fapi-member/#reviews).
 
+== Upgrade Notice ==
+
+= 2.4.2 =
+Action required for automated access. Create a key for each service in FAPI Member → Propojení and save it in that service. Custom integrations must send X-FAPI-Member-Key and event_id. Old notifications will fail. Existing memberships remain valid.
+
 == Changelog ==
+
+= 2.4.2 =
+* **Action required.** Create a separate FAPI Member API key for FAPI, Make or each custom integration. In FAPI, edit the existing FAPI Member connection and save the new key.
+* Replace invoice and voucher verification with local authorization. Old notifications can no longer grant or extend access. Existing memberships are unchanged.
+* Require an event ID for each grant. Retrying the same event with the same key does not extend access twice. Reject changed data for a processed event.
+* Show a red migration notice and let administrators revoke individual keys.
 
 = 2.4.1 =
 * Verify the site, membership levels, duration and email preference in signed FAPI notifications. Prevent duplicate grants.

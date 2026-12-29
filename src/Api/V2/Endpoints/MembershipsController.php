@@ -20,7 +20,6 @@ use FapiMember\Repository\LevelRepository;
 use FapiMember\Repository\MembershipRepository;
 use FapiMember\Repository\NotificationRepository;
 use FapiMember\Repository\PageRepository;
-use FapiMember\Service\ApiService;
 use FapiMember\Service\EmailService;
 use FapiMember\Service\LevelService;
 use FapiMember\Service\MembershipService;
@@ -41,7 +40,6 @@ class MembershipsController
 	private EmailService $emailService;
 	private UserService $userService;
 	private LevelService $levelService;
-	private ApiService $apiService;
 	private ApiController $apiController;
 
 	public function __construct()
@@ -55,7 +53,6 @@ class MembershipsController
 		$this->userService = Container::get(UserService::class);
 		$this->levelService = Container::get(LevelService::class);
 		$this->apiController = Container::get(ApiController::class);
-		$this->apiService = Container::get(ApiService::class);
 	}
 
 	public function list(): array
@@ -224,7 +221,7 @@ class MembershipsController
 		}
 	}
 
-	public function create(array $body): array
+	public function create(array $body, string|null $integration = null): array
 	{
 		if (!isset($body['level']) || $body['level'] === []) {
 			$this->apiController->callbackError([
@@ -245,8 +242,10 @@ class MembershipsController
 		}
 
 		$token = $this->apiController->extractParamOrNull($body, 'token', StringType::class);
-		$voucher = $this->apiController->extractParamOrNull($body, 'voucher', IntType::class);
-		$id = $this->apiController->extractParamOrNull($body, 'id', IntType::class);
+		$levelIds = array_values(array_unique($levelIds));
+		if ($integration !== null) {
+			sort($levelIds);
+		}
 
 		$debug = $this->apiController->extractParamOrNull($body, 'debug', BoolType::class);
 		$sendEmail = $this->apiController->extractParamOrNull($body, 'send_email', BoolType::class);
@@ -276,54 +275,31 @@ class MembershipsController
 				}
 			}
 
-			if ($voucher !== null || $id !== null) {
-				$client = $this->apiService->getNotificationClient($body);
-				if ($client === null) {
-					$this->apiController->callbackError(['description' => 'Invalid membership notification.']);
-				}
-
-				if ($voucher !== null) {
-					$userData = $this->emailService->getEmailFromValidVoucher($body, $client);
-				} else {
-					$invoice = $client->getInvoice($id);
-					$userData = $this->emailService->getEmailFromInvoice($body, $invoice);
-				}
-			} elseif ($token !== null) {
+			if ($integration !== null) {
+				$userData = [
+					'email' => $body['email'],
+					'first_name' => $this->apiController->extractParamOrNull($body, 'first_name', StringType::class),
+					'last_name' => $this->apiController->extractParamOrNull($body, 'last_name', StringType::class),
+				];
+			} elseif ($token !== null && !isset($body['id']) && !isset($body['voucher'])) {
 				$userData = $this->emailService->getEmailFromBodyWithValidToken($body);
 			} else {
-				$this->apiController->callbackError([
-					'class' => self::class,
-					'description' => 'Invalid notification received. Missing voucher, id or token.',
-				], Alert::MISSING_EMAIL);
+				$this->apiController->callbackError(['description' => 'Invalid membership notification.']);
 			}
 
 			if (!is_email($userData['email'])) {
-				$this->apiController->callbackError([
-					'class' => self::class,
-					'description' => 'Invalid email provided. Email given: ' . $userData['email'],
-				], Alert::INVALID_EMAIL);
-			}
-
-			$membershipDays = $days;
-			if ($id !== null && $days !== null && isset($invoice['partial_parent'])) {
-				$repayments = $client->getAllRepaymentInvoices((int) $invoice['partial_parent']);
-				$numbers = array_column($repayments['invoices'] ?? [], 'repayment_number');
-				if ($numbers === [] || (int) max($numbers) < 1) {
-					$this->apiController->callbackError(['description' => 'Error getting invoice installments.']);
-				}
-
-				$highestRepayment = (int) max($numbers);
-				$membershipDays = intdiv($days, $highestRepayment);
-				if ((int) ($invoice['repayment_number'] ?? 1) === 1) {
-					$membershipDays += $days % $highestRepayment;
-				}
+				$this->apiController->callbackError(['description' => 'Invalid email address.'], Alert::INVALID_EMAIL);
 			}
 
 			$claim = null;
-			if ($id !== null || $voucher !== null) {
-				$claim = NotificationRepository::claim($id, $voucher, $levelIds, $days);
+			if ($integration !== null) {
+				$digest = hash('sha256', wp_json_encode([$userData, $levelIds, $days, $sendEmail ?? true]));
+				$claim = NotificationRepository::claim($integration, $body['event_id'], $digest);
 				if ($claim === null) {
-					$this->apiController->callbackError(['description' => 'Could not reserve this membership notification.']);
+					return $this->apiController->callbackSuccess([
+						FapiMemberPlugin::FAPI_MEMBER_PLUGIN_VERSION_KEY => FAPI_MEMBER_PLUGIN_VERSION,
+						'duplicate' => true,
+					]);
 				}
 			}
 
@@ -332,7 +308,7 @@ class MembershipsController
 				$user = $this->userService->getOrCreateUser($userData, $props);
 			} finally {
 				if ($claim !== null && !isset($user)) {
-					NotificationRepository::release($claim);
+					delete_option($claim . '_lock');
 				}
 			}
 
@@ -348,7 +324,7 @@ class MembershipsController
 					$props = $this->membershipService->createOrProlongMembershipByDays(
 						$user->getId(),
 						$levelId,
-						$membershipDays,
+						$days,
 					) + $props;
 				} else {
 					$props = $this->membershipService->createOrUpdateMembership(
@@ -358,6 +334,10 @@ class MembershipsController
 						$until,
 					) + $props;
 				}
+			}
+
+			if ($claim !== null) {
+				NotificationRepository::complete($claim, $digest);
 			}
 
 			$wasUserCreatedNow = isset($props['new_user']) && $props['new_user'] === true;

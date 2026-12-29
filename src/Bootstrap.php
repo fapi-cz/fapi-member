@@ -336,7 +336,7 @@ final class Bootstrap
 	{
 		$this->addRestEndpointV1('sections', 'handleApiSections', RequestMethodType::GET, '__return_true');
 		$this->addRestEndpointV1('sections-simple', 'handleApiSectionsSimple', RequestMethodType::GET, '__return_true');
-		$this->addRestEndpointV1('callback', 'handleApiCallback', RequestMethodType::POST, [$this->requestHandler, 'canReceiveCallback']);
+		$this->addRestEndpointV1('callback', 'handleApiCallback', RequestMethodType::POST, [$this->requestHandler, 'hasValidToken']);
 		$this->addRestEndpointV1('check-connection', 'handleApiCheckConnectionCallback', RequestMethodType::POST, [$this->requestHandler, 'hasValidToken']);
 		$canManage = static fn(): bool => current_user_can(UserPermission::REQUIRED_CAPABILITY);
 		$this->addRestEndpointV1(
@@ -354,6 +354,7 @@ final class Bootstrap
 		$this->addRestEndpointV2('memberships');
 		$this->addRestEndpointV2('users');
 		$this->addRestEndpointV2('apiConnections');
+		$this->addRestEndpointV2('membershipKeys');
 		$this->addRestEndpointV2('statistics');
 	}
 

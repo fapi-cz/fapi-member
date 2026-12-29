@@ -24,9 +24,9 @@ po registraci a Retuš dostanou jen kupující dražší varianty.
    aby se návštěvník nedostal do smyčky přesměrování.
 5. U úrovně Portrét nastavte odemčení po třech dnech a hodinu. U Retuše
    nepovolujte automatické odemčení ani odemčení tlačítkem.
-6. V **Propojení** zadejte uživatelské jméno účtu FAPI (e-mail) a API klíč.
-   Stiskněte **Propojit s FAPI** a ověřte stav spojení. Plugin podporuje až pět
-   propojení. Klíče a token pluginu uchovávejte v soukromí.
+6. V **FAPI Member → Propojení** vytvořte klíč s názvem FAPI. Hned ho zkopírujte.
+   Ve FAPI v **Nastavení → Propojení aplikací → FAPI Member** otevřete propojení
+   svého webu nebo ho přidejte. Uložte adresu webu s HTTPS a nový klíč.
 7. Ve FAPI nastavte pravidlo pro správný produkt, událost a cílový web. Pro
    přístup po úhradě zvolte událost zaplacení. Základní variantě přiřaďte
    Fotografování a dražší variantě Retuš. Přidáním Retuše získá člen automaticky
@@ -106,6 +106,28 @@ pro jednotlivé členy vyřaďte ze sdílené mezipaměti.
 
 ## Jak vznikne a prodlouží se členství
 
+### Důležitá změna od verze 2.4.2
+
+**Po aktualizaci nastavte klíč podle kroku 6.** Dokud ho neuložíte také
+v prodejním systému, nové nákupy ani prodloužení se do členství nepromítnou.
+Dosavadní členství zůstávají platná. U stávajícího webu upravte původní
+propojení, aby dál fungovala pravidla navázaná na jeho ID. Zkontrolujte
+objednávky z doby přechodu a po nastavení znovu odešlete neúspěšné pokyny.
+
+Pro Make, další účet FAPI nebo vlastní obchod vytvořte vždy samostatný klíč.
+Každý umožňuje vytvořit člena a přidat či prodloužit přístup do všech úrovní
+webu. Celý klíč se zobrazí jen jednou. Při výměně vytvořte další, uložte ho
+do služby a vyzkoušejte spojení. Potom zrušte starý klíč. Ostatní služby
+budou fungovat dál. Při úniku klíče ho zrušte ihned.
+
+V Make nebo vlastní aplikaci nastavte [odeslání přes HTTP](README.md#předání-členství).
+Při opakování požadavku zachovejte stejný klíč i ID události. Nové platbě
+přiřaďte nové ID. K tomuto propojení nepotřebujete účet FAPI.
+
+Pro výběr prodejních formulářů a kontrolu licence můžete v části **Propojení**
+připojit až pět účtů FAPI pomocí e-mailu a API klíče účtu FAPI.
+Tento klíč slouží jen pro přístup pluginu do FAPI.
+
 ### Po prodeji ve FAPI
 
 Vložení prodejního formuláře zobrazí nabídku na webu. Přístup vzniká až po
@@ -115,19 +137,19 @@ nezpřístupní kurz všem dosavadním zákazníkům.
 
 Plugin podle e-mailu vyhledá existující účet ve WordPressu. Pokud ho nenajde,
 zkusí e-mail jako přihlašovací jméno. Novému uživateli vytvoří účet a heslo.
-Stávajícímu uživateli heslo nemění. Při uplatnění voucheru se použije e-mail
-člověka, který voucher uplatnil, a ověří se jeho uplatnění ve FAPI.
+Stávajícímu uživateli heslo nemění. FAPI ověří uplatnění voucheru a předá
+pluginu e-mail člověka, který ho uplatnil. Plugin kontroluje klíč a ID události přímo na webu.
 
 | Situace | Jak se určí konec |
 | --- | --- |
 | Nové členství na určitý počet dní | Dny se přičtou k okamžiku založení. |
-| Další pokyn pro tutéž dosud platnou úroveň | Dny se přičtou k dosavadnímu konci. Opakování pokynu tedy může přístup prodloužit znovu. |
+| Další platba za tutéž dosud platnou úroveň | Dny se přičtou k dosavadnímu konci. Stejná událost doručená stejným klíčem podruhé už další dny nepřidá. |
 | Předchozí členství už skončilo | Nová doba běží od nového založení. |
 | Počet dní není zadaný | Přístup je neomezený. Nula dní přístup na neurčito nezajistí. |
 | Neomezené členství dostane další počet dní | Zůstane neomezené. |
 | Výslovný začátek a konec při ručním zadání nebo importu | Použijí se zadaná data. Poslední den platí do konce dne. Bez konce je členství neomezené. |
 
-U pokynu navázaného na splátkovou fakturu s celkovým počtem dní se doba dělí
+U pokynu navázaného na splátkovou fakturu rozdělí FAPI celkový počet dní
 mezi splátky. Zbytek připadá na první splátku. Například 31 dní pro tři splátky
 znamená 11, 10 a 10 dní. Při stornu nebo vrácení peněz ověřte přímo ve
 WordPressu, zda má přístup skončit. Samotná změna dokladu ve FAPI nezaručuje

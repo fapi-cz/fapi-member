@@ -114,8 +114,14 @@ Přiřazení celých typů obsahu ukládá `fapi_member_post_types` odděleně o
 
 ## API a callback
 
-Příklady s `rest_route` fungují i bez přepisování adres. Adresy a formát
-úspěšného předání členství zůstávají stejné. Pro vlastní integrace platí tyto změny.
+Při změnách API zachovejte možnost přidat a prodloužit členství přímo
+z Make, vlastní aplikace nebo jiného prodejního systému. Taková integrace
+musí fungovat bez účtu, dokladu i API klíče FAPI. Ověření přístupu
+k pluginu oddělte od ověření faktur a voucherů ve FAPI. Pro podpis
+oznámení nepoužívejte zákaznické API klíče FAPI.
+
+Příklady s `rest_route` fungují i bez přepisování adres. Od verze 2.4.2
+potřebuje každá služba vlastní klíč FAPI Member a stabilní ID události.
 
 - Veřejné `GET /fapi/v1/sections` vrací u sekcí `id`, `name` a `levels`. U vnořených
   úrovní zpřístupňuje jen `id` a `name`. Tyto údaje využívá výběr ve FAPI.
@@ -133,54 +139,59 @@ Příklady s `rest_route` fungují i bez přepisování adres. Adresy a formát
 [site]/?rest_route=/fapi/v1/sections
 ~~~
 
-### Callback url
+### Předání členství
 
-~~~
-[site]/?rest_route=/fapi/v1/callback&level[]=1&level[]=2&days=31
-~~~
-Požadavek POST používá `application/x-www-form-urlencoded`. Pro přímé předání
-uživatele se posílá `email` a `token`. Oznámení faktury nebo voucheru obsahuje
-`id` nebo `voucher`, `time`, `security` a od verze 2.4.1 také `member_signatures`.
-Nejdřív aktualizujte odesílatele ve FAPI. Používejte akci pro přidání do FAPI
-Member a adresu webu odpovídající `get_site_url()`. Obecné oznámení na URL
-neobsahuje podpis členství a plugin je odmítne.
+Ve WordPressu otevřete **FAPI Member → Propojení**. Vytvořte pojmenovaný klíč
+pro každou službu zvlášť. Celou hodnotu uvidíte jen při vytvoření. V nastavení
+propojení ve FAPI uložte klíč k příslušnému webu. Pro Make nebo vlastní
+aplikaci nastavte hlavičku `X-FAPI-Member-Key` v zabezpečeném úložišti služby.
+Klíč patří pouze na server a nesmí být v URL ani v klientském JavaScriptu.
+Umožňuje vytvořit člena a udělit přístup do všech úrovní na tomto webu.
 
-FAPI podepisuje adresu webu, údaje oznámení, celé pole `level`, případné `days`
-a volbu `send_email`. Plugin přijme podpis HMAC-SHA256 platný pro některý
-z připojených API klíčů a čas s odchylkou nejvýše pět minut. Ze stejného
-účtu načte fakturu nebo uplatněný voucher a ověří původní `security`.
-Před založením účtu s rolí Člen (FAPI) nebo prodloužením členství zabrání
-opakovanému zpracování stejného přístupu. Členský účet slouží k přihlášení
-do zakoupené sekce. Oznámení samo uživatele nepřihlašuje.
+Pro kontrolu klíče odešlete `POST /?rest_route=/fapi/v1/check-connection`
+s touto hlavičkou. Odpověď `{"success":true}` potvrzuje platnost klíče.
+Pro členství odešlete přes HTTPS JSON nebo formulářová data.
 
-Test propojení `POST /fapi/v1/check-connection`
-přijímá `token` ve stejném formátu. Token ani API klíč nepatří do adresy URL.
-Při výjimce vrací callback HTTP 400 a `success: false`. Text výjimky se v poli
-`data.description` zobrazí pouze v prostředí WordPressu `local` s platným
-tokenem a zapnutým parametrem `debug`. Samotné nastavení
-`fapi_member_is_development` nevypíná kontrolu podpisu.
+```http
+POST /?rest_route=/fapi/v1/callback HTTP/1.1
+Host: kurzy.example
+Content-Type: application/json
+X-FAPI-Member-Key: <klíč této služby>
 
-#### Chybové kódy
+{"event_id":"eshop:platba:1582:kurz-42","email":"clen@example.com","level":[42],"days":30,"send_email":true}
+```
 
-Odmítnutí v kontrole oprávnění REST API vrací standardní odpověď WordPressu
-s HTTP 401 nebo 403. Vlastní klienti musí počítat i s těmito kódy. Chyby při
-zpracování callbacku nadále vracejí HTTP 400, například v těchto případech.
+- Povinné `event_id` označuje jeden konkrétní pokyn. Použijte 1 až 160 znaků
+  z množiny `A–Z a–z 0–9 . _ : -`. Při opakovaném doručení zachovejte klíč,
+  ID i údaje. Další platbě nebo jiné akci přiřaďte nové ID.
+- Povinné `email` je e-mail člena, `level` je kladné ID sekce nebo úrovně
+  nebo pole těchto ID. Volitelně předejte `first_name` a `last_name`.
+- `days` je kladný celý počet dní. Vynechání nebo JSON `null` znamená
+  neomezené členství. Pro `level` a `days` lze použít i parametry URL.
+  Přednost mají hodnoty v těle. Volba `send_email` má výchozí hodnotu `true`.
+- Plugin ověří klíč lokálně. Staré údaje `id`, `voucher`, `security`,
+  `member_signatures` ani token administrace k předání členství neslouží.
+  Platbu či voucher musí před odesláním ověřit prodejní systém.
 
-- Nepodařilo se načíst invoice/voucher z API
-- Voucher status není `applied`
-- Nelze najít email zákazníka v API response
-- V get parametrech callbacku chybý proměnná `level`
-- Některá sekce/úroveň z callbacku neexistuje ve WordPressu
-- Invoice / voucher security hash nesedí
-- a další
+Úspěch vrací HTTP 200 s `success: true`. Opakované doručení stejného pokynu
+vrací navíc `data.duplicate: true` a přístup znovu neprodlouží.
+Ochrana se vztahuje na dvojici klíč a ID události. Po výměně klíče proto
+znovu neposílejte již úspěšně předané objednávky.
+
+| HTTP | Co udělat |
+| --- | --- |
+| 400 | Opravte údaje, například e-mail, ID úrovně nebo počet dní. |
+| 401 nebo 403 | Zkontrolujte klíč služby a předávání hlavičky serverem. |
+| 409 | Stejné ID už bylo použito s jinými údaji. Ověřte původní pokyn. |
+| 503 | Zkuste později tentýž požadavek s nezměněným ID. Při trvající chybě zkontrolujte členství. |
 
 ## Odinstalace pluginu
 
 Deaktivace vypne ochranu. `uninstall.php` při odstranění pluginu maže položky
 taxonomie, přiřazení celých typů obsahu, vybrané volby a metadata členství
 a historie u uživatelů. Nemaže uživatelské účty, stránky ani tabulky statistik.
-Přístupový token odstraní pod původním i novým klíčem. Po nové instalaci je
-třeba použít nový token.
+Odstraní také přístupový token, klíče FAPI Member a záznamy o zpracovaných
+událostech. Po nové instalaci vytvořte nové klíče a nastavte je ve službách.
  
 ## Transpilace JS a CSS
  
@@ -286,7 +297,6 @@ docker compose run --rm -w /var/www/html/wp-content/plugins/fapi-member wpcli \
 
 # Build a nasazení na WP
 
-Pro opakovanou kontrolu po vydání 2.4.0 připravte verzi 2.4.1.
 Pokud WordPress.org vyžádá opravené vydání, použijte novou verzi v hlavičce
 pluginu, konstantě, `Stable tag`, changelogu i balíčku. V SVN aktualizujte
 `trunk` a vytvořte nový tag. Původní tag ponechte beze změn.

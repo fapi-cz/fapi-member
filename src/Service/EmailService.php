@@ -8,9 +8,7 @@ use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\EmailType;
 use FapiMember\Model\MemberLevel;
 use FapiMember\Repository\EmailRepository;
-use FapiMember\Utils\ApiClient;
 use FapiMember\Utils\EmailHelper;
-use FapiMember\Utils\SecurityValidator;
 
 class EmailService
 {
@@ -68,81 +66,6 @@ class EmailService
 		}
 
 		return $toSend;
-	}
-
-	public function getEmailFromValidVoucher(array $data, ApiClient $client): array
-	{
-		$voucher = $client->getVoucher((int) $data['voucher']);
-		if ($voucher === false || (int) ($voucher['id'] ?? 0) !== (int) $data['voucher']) {
-			$this->apiController->callbackError(['description' => 'Error getting voucher.']);
-		}
-
-		$code = $voucher['item_template_code'] ?? null;
-		$itemTemplate = is_string($code) && $code !== '' ? $client->getItemTemplate($code) : false;
-
-		if ($itemTemplate === false || !SecurityValidator::isVoucherSecurityValid(
-			$voucher,
-			$itemTemplate,
-			(int) $data['time'],
-			$data['security'],
-		)) {
-			$this->apiController->callbackError(['description' => 'Voucher security is not valid.']);
-		}
-
-		if (!isset($voucher['status']) || $voucher['status'] !== 'applied') {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Voucher is not applied.',
-				)
-			);
-		}
-
-		if (!isset($voucher['applicant']['email'])) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Cannot find applicant email in API response.',
-				)
-			);
-		}
-
-		return array('email' => $voucher['applicant']['email']);
-	}
-
-	public function getEmailFromInvoice(array $data, array|false $invoice): array
-	{
-		if ($invoice === false || (int) ($invoice['id'] ?? 0) !== (int) $data['id']) {
-			$this->apiController->callbackError(['description' => 'Error getting invoice.']);
-		}
-
-		if (!SecurityValidator::isInvoiceSecurityValid($invoice, (int) $data['time'], $data['security'])) {
-			$this->apiController->callbackError(['description' => 'Invoice security is not valid.']);
-		}
-
-		if (isset($invoice['parent'])) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Invoice parent is set and not null.',
-				)
-			);
-		}
-
-		if (!isset($invoice['customer']['email'])) {
-			$this->apiController->callbackError(
-				array(
-					'class' => self::class,
-					'description' => 'Cannot find customer email in API response.',
-				)
-			);
-		}
-
-		return array(
-			'email' => $invoice['customer']['email'],
-			'first_name' => isset($invoice['customer']['first_name']) ? $invoice['customer']['first_name'] : null,
-			'last_name' => isset($invoice['customer']['last_name']) ? $invoice['customer']['last_name'] : null,
-		);
 	}
 
 	public function getEmailFromBodyWithValidToken(array $data): array

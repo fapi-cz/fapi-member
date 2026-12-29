@@ -8,6 +8,7 @@ use FapiMember\Container\Container;
 use FapiMember\Model\Enums\UserPermission;
 use FapiMember\Model\MemberLevel;
 use FapiMember\Repository\LevelRepository;
+use FapiMember\Repository\MembershipKeyRepository;
 use FapiMember\Service\ApiService;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -85,35 +86,53 @@ class RequestHandler
 	public function handleApiCallback(WP_REST_Request $request): array|WP_REST_Response
 	{
 		try {
-			return $this->membershipsController->create($this->getCallbackData($request));
+			$integration = $this->getIntegration($request);
+			if ($integration === null) {
+				throw new ApiError(['description' => 'Invalid membership key.'], 401);
+			}
+
+			$data = $this->getCallbackData($request);
+			if (array_diff(array_keys($data), ['event_id', 'level', 'days', 'email', 'first_name', 'last_name', 'send_email']) !== []
+				|| !is_string($data['event_id'] ?? null)
+				|| !preg_match('/^[a-zA-Z0-9._:-]{1,160}$/D', $data['event_id'])
+				|| !is_string($data['email'] ?? null)
+				|| (isset($data['days']) && (is_bool($data['days']) || filter_var(
+					$data['days'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]],
+				) === false))
+				|| (isset($data['send_email']) && !in_array($data['send_email'], [0, 1, '0', '1', 'true', 'false', true, false], true))
+			) {
+				throw new ApiError(['description' => 'Invalid membership data. Supply a stable event_id, email and level.']);
+			}
+
+			return $this->membershipsController->create($data, $integration);
 		} catch (ApiError $error) {
 			return $error->toResponse();
 		}
 	}
 
-	public function canReceiveCallback(WP_REST_Request $request): bool
+	public function hasValidToken(WP_REST_Request $request): bool
 	{
-		$data = $this->getCallbackData($request);
-		if (isset($data['id']) || isset($data['voucher'])) {
-			return $this->apiService->getNotificationClient($data) !== null;
-		}
-
-		return $this->hasValidToken($request);
+		return $this->getIntegration($request) !== null;
 	}
 
 	private function getCallbackData(WP_REST_Request $request): array
 	{
-		parse_str($request->get_body() ?? '', $data);
+		if ($request->is_json_content_type()) {
+			$data = $request->get_json_params() ?? [];
+		} else {
+			parse_str($request->get_body() ?? '', $data);
+		}
 
-		return array_intersect_key($request->get_query_params(), ['level' => true, 'days' => true]) + $data;
+		if (!is_array($data)) {
+			throw new ApiError(['description' => 'Expected a membership object.']);
+		}
+
+		return $data + array_intersect_key($request->get_query_params(), ['level' => true, 'days' => true]);
 	}
 
-	public function hasValidToken(WP_REST_Request $request): bool
+	private function getIntegration(WP_REST_Request $request): string|null
 	{
-		parse_str($request->get_body() ?? '', $data);
-		$token = $this->apiService->getApiToken();
-
-		return $token !== '' && is_string($data['token'] ?? null) && hash_equals($token, $data['token']);
+		return MembershipKeyRepository::identify($request->get_header('X-FAPI-Member-Key') ?? '');
 	}
 
 	public function handleApiCheckConnectionCallback(WP_REST_Request $request): array

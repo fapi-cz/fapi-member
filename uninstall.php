@@ -14,6 +14,9 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
+global $wpdb;
+NotificationRepository::uninstall($wpdb);
+
 foreach (get_option('cron', []) as $fapiMemberEvents) {
 	foreach ($fapiMemberEvents[ScheduleKey::EXPIRE_NOTIFICATION] ?? [] as $fapiMemberEvent) {
 		NotificationRepository::release($fapiMemberEvent['args'][0]);
@@ -28,6 +31,7 @@ foreach ([
 	OptionKey::API_KEY,
 	OptionKey::API_CREDENTIALS,
 	OptionKey::TOKEN,
+	OptionKey::MEMBERSHIP_KEYS,
 	OptionKey::LEGACY_OPTIONS_MIGRATED,
 ] as $fapiMemberOption) {
 	LegacyStorage::deleteOption($fapiMemberOption);

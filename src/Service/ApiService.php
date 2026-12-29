@@ -6,7 +6,6 @@ use FapiMember\FapiMemberPlugin;
 use FapiMember\Model\ApiConnection;
 use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Utils\ApiClient;
-use WP_Error;
 use const FAPI_MEMBER_PLUGIN_VERSION;
 
 class ApiService
@@ -61,51 +60,6 @@ class ApiService
 
 		$credentialsOk = $this->checkCredentials();
 		update_option(OptionKey::API_CHECKED, $credentialsOk);
-	}
-
-	public function getNotificationClient(array $data): ApiClient|null
-	{
-		$positive = ['options' => ['min_range' => 1]];
-		if (isset($data['voucher']) === isset($data['id'])
-			|| filter_var($data['voucher'] ?? $data['id'], FILTER_VALIDATE_INT, $positive) === false
-			|| !is_string($data['security'] ?? null) || $data['security'] === ''
-			|| !is_string($data['member_signatures'] ?? null)
-			|| filter_var($data['time'] ?? null, FILTER_VALIDATE_INT, $positive) === false
-			|| abs(current_datetime()->getTimestamp() - (int) $data['time']) > 5 * MINUTE_IN_SECONDS
-			|| !is_array($data['level'] ?? null) || $data['level'] === []
-			|| (isset($data['days']) && filter_var($data['days'], FILTER_VALIDATE_INT, $positive) === false)
-			|| (isset($data['send_email']) && !in_array($data['send_email'], ['0', '1'], true))
-			|| array_diff(array_keys($data), ['id', 'voucher', 'time', 'security', 'member_signatures', 'level', 'days', 'send_email']) !== []
-		) {
-			return null;
-		}
-
-		foreach ($data['level'] as $levelId) {
-			if (filter_var($levelId, FILTER_VALIDATE_INT, $positive) === false) {
-				return null;
-			}
-		}
-
-		$signatures = explode(',', $data['member_signatures']);
-		unset($data['member_signatures']);
-		ksort($data);
-		$message = "fapi-member-v1\n" . untrailingslashit(get_site_url()) . "\n" . http_build_query($data, '', '&');
-
-		foreach ($this->getApiClients() as $client) {
-			$key = $client->getConnection()?->getApiKey();
-			if ($key === null || $key === '') {
-				continue;
-			}
-
-			$expected = hash_hmac('sha256', $message, $key);
-			foreach ($signatures as $signature) {
-				if (hash_equals($expected, $signature)) {
-					return $client;
-				}
-			}
-		}
-
-		return null;
 	}
 
 	public function checkCredentials(): bool
@@ -164,37 +118,6 @@ class ApiService
 	public function getApiToken(): string
 	{
 		return get_option(OptionKey::TOKEN, '');
-	}
-
-	public function createConnection($webUrl, ApiClient $apiClient): ApiConnection|null
-	{
-		$response = wp_remote_request(
-			sprintf( '%sconnections', $apiClient->getApiUrl()),
-			array(
-				'method'             => 'POST',
-				'headers'            => $apiClient->getHeaders(),
-				'timeout'            => 30,
-				'connection_timeout' => 30,
-				'body'               => json_encode(
-					array(
-						'application' => 'fapi-member',
-						'credentials' => array(
-							'web_url' => $webUrl,
-						),
-					)
-				),
-			)
-		);
-
-		if ($response instanceof WP_Error || $response['response']['code'] !== 201) {
-			$apiClient->setLastError($apiClient->findErrorMessage($response));
-
-			return null;
-		}
-
-		$credential = json_decode($response['body'], true );
-
-		return new ApiConnection($credential['username'], $credential['token']);
 	}
 
 	public function areApiCredentialsSet() {

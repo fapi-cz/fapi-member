@@ -246,6 +246,11 @@ class ApiController
 	{
 		$params = $request->get_query_params();
 		$nonce = $request->get_header('X-WP-Nonce');
+		if (strtolower($this->getNormalizedRoute($request)) === '/fapi/v2/membershipkeys') {
+			return current_user_can(UserPermission::REQUIRED_CAPABILITY)
+				&& is_string($nonce) && wp_verify_nonce($nonce, 'wp_rest') !== false;
+		}
+
 		if ($this->getNormalizedRoute($request) === '/fapi/v2/memberships'
 			&& ($params['action'] ?? null) === 'unlockLevelForLoggedInUser'
 		) {
