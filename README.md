@@ -140,7 +140,7 @@ Příklady s `rest_route` fungují i bez přepisování adres. Adresy a formát
 ~~~
 Požadavek POST používá `application/x-www-form-urlencoded`. Pro přímé předání
 uživatele se posílá `email` a `token`. Oznámení faktury nebo voucheru obsahuje
-`id` nebo `voucher`, `time`, `security` a od verze 2.4.0 také `member_signatures`.
+`id` nebo `voucher`, `time`, `security` a od verze 2.4.1 také `member_signatures`.
 Nejdřív aktualizujte odesílatele ve FAPI. Používejte akci pro přidání do FAPI
 Member a adresu webu odpovídající `get_site_url()`. Obecné oznámení na URL
 neobsahuje podpis členství a plugin je odmítne.
@@ -286,9 +286,10 @@ docker compose run --rm -w /var/www/html/wp-content/plugins/fapi-member wpcli \
 
 # Build a nasazení na WP
 
-Dokud WordPress.org neschválí verzi 2.4.0, ponechte u všech oprav pro toto
-review verzi 2.4.0 v hlavičce pluginu, konstantě, `Stable tag` i balíčku.
-Změny doplňujte do stejného záznamu v changelogu.
+Pro opakovanou kontrolu po vydání 2.4.0 připravte verzi 2.4.1.
+Pokud WordPress.org vyžádá opravené vydání, použijte novou verzi v hlavičce
+pluginu, konstantě, `Stable tag`, changelogu i balíčku. V SVN aktualizujte
+`trunk` a vytvořte nový tag. Původní tag ponechte beze změn.
 
 ## POUZE POKUD VÍŠ CO DĚLÁŠ
 Koukni na: https://youtu.be/ypv-TVbMtcs
@@ -302,5 +303,5 @@ Koukni na: https://youtu.be/ypv-TVbMtcs
    2. Nahrát soubor na živou verzi WordPressu a otestovat, jestli vše funguje
 5. Otevřít složku wp-svn `cd wp-svn`
 6. Dát do stavu track `svn add --force * --auto-props --parents --depth infinity -q`
-7. A vše commitnout do WP `svn ci -m '{Message s update zprávou}' --username fapi --password '{your_password}'`
+7. Po kontrole `svn status` a `svn diff --summarize` odeslat změny přes `svn ci -m 'Popis aktualizace' --username fapi`.
 8. Následně vše commitnout do Githubu!!!

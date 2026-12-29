@@ -5,7 +5,7 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.4.0
+Stable tag: 2.4.1
 
 Manage access to members-only pages, online courses and premium content. Connect FAPI to grant or extend access after a purchase.
 
@@ -58,9 +58,12 @@ Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You ca
 
 == Changelog ==
 
-= 2.4.0 =
+= 2.4.1 =
 * Verify the site, membership levels, duration and email preference in signed FAPI notifications. Prevent duplicate grants.
 * Fix membership history table creation and protect restricted front pages.
+* Cache membership reports and avoid duplicate activity records when a database read fails.
+
+= 2.4.0 =
 * Secure content restrictions, output, forms and level unlocking.
 * Limit public section and level information to names, IDs and relationships. Require permission to access page settings.
 * Fix statistics setup, dashboard loading and API calls on sites without a connection.
