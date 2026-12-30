@@ -3,13 +3,13 @@
 [Příručka pro správce členského webu](PRIRUCKA.md) popisuje přístup do sekcí,
 odemykání úrovní, prodej ve FAPI, e-maily, import a řešení běžných potíží.
 
-## Start up:
-1. run `make -C .docker-fapi-member dc-up-front`   (pro macbook si doplnit do docker-compose.yml k db: platform: linux/x86_64)
+## Lokální WordPress
 
-2. open browser and go to page `http://localhost:8080`
-3. install wordpress
-4. enable FAPI Member plugin in plugin section
-5. develop plugin
+1. Z kořene repozitáře spusťte `docker compose -f .docker-fapi-member/docker-compose.yml up -d wordpress db`.
+   Pro vývoj včetně služby Node můžete použít `make dc-up`.
+2. Na [localhost:8080](http://localhost:8080) dokončete instalaci WordPressu a aktivujte FAPI Member.
+3. Spusťte `make plugin-check`. Při prvním spuštění se do místního WordPressu
+   nainstaluje a aktivuje [Plugin Check](https://wordpress.org/plugins/plugin-check/).
 
 Poznámky
 ========
@@ -129,9 +129,12 @@ potřebuje každá služba vlastní klíč FAPI Member a stabilní ID události.
 - Podrobnosti úrovní včetně `page_ids` a přesměrování získá správce s
   `manage_options`. Seznam účtů a formulářů je také jen pro správce. Při použití
   přihlašovacích cookies WordPressu předejte REST nonce v hlavičce `X-WP-Nonce`.
-- `/fapi/v2/sections` podporuje i stávající ověření tokenem pluginu v JSON těle.
-  Tento token dává přístup i k dalším operacím správy. Uchovávejte ho na serveru.
-  Odemčení úrovně členem používá přihlášení a aktuální REST nonce z krátkého kódu.
+- Od verze 2.4.4 vyžadují všechny operace správy v `/fapi/v2/` oprávnění
+  `manage_options` a platný REST nonce v hlavičce `X-WP-Nonce`. Token webu
+  v těle požadavku slouží dál ke kontrole importu v administraci. Sám o sobě
+  přístup k API neudělí. Externí služby pro [předání členství](#předání-členství)
+  používají `/fapi/v1/callback` s vlastním klíčem a ID události.
+- Odemčení úrovně členem používá přihlášení a aktuální REST nonce z krátkého kódu.
   Dříve uložené odkazy bez něj se musí nechat znovu vykreslit.
 
 ### URL pro definované sekce a úrovně
@@ -211,6 +214,17 @@ aktivaci a testech na čistém WordPressu s `WP_DEBUG` poskytne CI soubor
 `fapi-member.zip` jako artefakt. Publikace do SVN je samostatný krok.
 
 ## Regresní kontroly
+
+`make plugin-check` používá stejný postup přípravy souborů jako `make package`.
+Vyžaduje `rsync` a běžící lokální WordPress s aktivním FAPI Member. Před
+kontrolou změn JS nebo stylů znovu sestavte příslušné soubory.
+WP-CLI připojí obsah `wp-build/` jen pro čtení a spustí statické i běhové
+kontroly. Chyba nebo varování ukončí příkaz s nenulovým návratovým kódem.
+Plugin Check zůstává ve vývojovém WordPressu a do ZIPu se nepřidává.
+
+V administraci je dostupný také v **Nástroje → Plugin Check**. Tam se kontroluje
+celý vývojový adresář. Pro kontrolu souborů určených k vydání použijte příkaz
+výše. Oprávnění pro správu a předání členství ověřují samostatné testy níže.
 
 ```sh
 docker exec -w /var/www/html/wp-content/plugins/fapi-member wordpress php tests/access_logic_tests.php

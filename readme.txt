@@ -5,7 +5,7 @@ Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.1
 License: GPLv2 or later
-Stable tag: 2.4.3
+Stable tag: 2.4.4
 
 Manage access to members-only pages and online courses. Connect FAPI, Make or your own sales system to grant or extend access after a purchase.
 
@@ -58,6 +58,9 @@ Contributors include Jiří Slischka, Monika Tomešková and Marek Klein. You ca
 
 == Upgrade Notice ==
 
+= 2.4.4 =
+Keep existing FAPI Member keys. If your integration still uses a site token to grant membership via v2, switch to the v1 callback with a separate key and event ID.
+
 = 2.4.3 =
 Fixes the activation link after a ZIP upload. Keep working 2.4.2 connections. When upgrading from an earlier version, create a FAPI Member key and save it in the existing FAPI connection.
 
@@ -65,6 +68,10 @@ Fixes the activation link after a ZIP upload. Keep working 2.4.2 connections. Wh
 Reconnect after updating. Create a key in FAPI Member → Propojení. Edit the existing site in FAPI, select FAPI Member 2.4 or later and save the key. Until then, new memberships and renewals will fail. Existing access remains valid.
 
 == Changelog ==
+
+= 2.4.4 =
+* Require WordPress permissions and a REST nonce for all v2 administration requests. The legacy site token alone no longer grants access.
+* Remove unused PHP module discovery from Divi and stop direct execution of the Elementor integration with an explicit exit.
 
 = 2.4.3 =
 * Fix the invalid plugin header error after uploading a ZIP. WordPress now detects only the main FAPI Member plugin.

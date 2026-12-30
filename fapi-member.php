@@ -8,7 +8,7 @@ use function define;
  * Plugin Name:       FAPI Member
  * Plugin URI:        https://fapi.cz/
  * Description:       Plugin FAPI pro jednoduchou správu členských sekcí na webu.
- * Version:           2.4.3
+ * Version:           2.4.4
  * Requires at least: 5.9
  * Requires PHP:      8.1
  * Author:            FAPI Business s.r.o.
@@ -27,7 +27,7 @@ require __DIR__ . '/multiple-blocks/multiple-blocks.php';
 require __DIR__ . '/src/Elementor/fapi-member.php';
 require __DIR__ . '/src/Utils/functions.php';
 
-define('FAPI_MEMBER_PLUGIN_VERSION', '2.4.3');
+define('FAPI_MEMBER_PLUGIN_VERSION', '2.4.4');
 define('FAPI_MEMBER_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('FAPI_MEMBER_PLUGIN_URL', plugin_dir_url(__FILE__));
 

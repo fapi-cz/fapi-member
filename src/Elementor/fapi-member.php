@@ -6,7 +6,7 @@ use FapiMember\Elementor\Widgets\FapiFormWidget;
 use FapiMember\Elementor\WidgetSettingsExtender\WidgetsSettingsExtender;
 
 if (!defined('ABSPATH')) {
-	return; // Exit if accessed directly.
+	exit;
 }
 
 add_action(
