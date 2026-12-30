@@ -2,8 +2,8 @@
 
 namespace FapiMember\Elementor\Filters;
 
-if ( ! defined( 'ABSPATH' ) ) {
-	return; // Exit if accessed directly.
+if (!defined('ABSPATH')) {
+	exit;
 }
 
 use FapiMember\Utils\DisplayHelper;

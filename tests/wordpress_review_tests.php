@@ -226,6 +226,10 @@ $createSection->set_body(wp_json_encode(['name' => '']));
 $rejected = rest_do_request($createSection);
 $check($rejected->get_status() === 400 && $rejected->get_data()['success'] === false, 'Section errors must retain the REST error format.');
 $adminSections = rest_do_request($sectionRequest)->get_data();
+$apiController = Container::get(ApiController::class);
+$sectionRequest->set_route('/fapi/v2/sections/');
+$check($apiController->canAccess($sectionRequest)
+	&& $apiController->handleRequest($sectionRequest) === $adminSections, 'A trailing slash must not change the section settings response.');
 
 wp_set_current_user(0);
 $token = get_option(OptionKey::TOKEN);
@@ -235,17 +239,40 @@ $check(rest_do_request($connection)->get_status() === 401, 'Legacy token accepte
 $key = MembershipKeyRepository::create('Test');
 $connection->set_header('X-FAPI-Member-Key', $key);
 $check(rest_do_request($connection)->get_data() === ['success' => true], 'FAPI connection check failed.');
-$sectionRequest = new WP_REST_Request('GET', '/fapi/v2/sections');
-$sectionRequest->set_body(wp_json_encode(['token' => $token]));
-$check(rest_do_request($sectionRequest)->get_data() === $adminSections, 'Token must retain access to section settings.');
-$apiController = Container::get(ApiController::class);
-$sectionRequest->set_route('/fapi/v2/sections/');
-$check($apiController->canAccess($sectionRequest)
-	&& $apiController->handleRequest($sectionRequest) === $adminSections, 'A trailing slash must not change the section settings response.');
+
+$connections = new WP_REST_Request('GET', '/fapi/v2/apiConnections');
+$connections->set_body(wp_json_encode(['token' => $token]));
+$updateSection = new WP_REST_Request('POST', '/fapi/v2/sections');
+$updateSection->set_query_params(['action' => 'update']);
+$updateSection->set_body(wp_json_encode(['token' => $token, 'id' => $sectionId, 'data' => ['name' => 'Changed']]));
+foreach ([$connections, $updateSection] as $request) {
+	wp_set_current_user(0);
+	$check(rest_do_request($request)->get_status() === 401, 'A site token must not grant access to ' . $request->get_route());
+	wp_set_current_user($adminId);
+	$check(rest_do_request($request)->get_status() === 403, 'A site token must not replace the administrator nonce.');
+	wp_set_current_user($foreignUser);
+	$request->set_header('X-WP-Nonce', wp_create_nonce('wp_rest'));
+	$check(rest_do_request($request)->get_status() === 403, 'A valid nonce must not replace manage_options.');
+}
+$check($levels->getSectionById($sectionId)->getName() === 'Course', 'A rejected update changed the section.');
+wp_set_current_user($adminId);
+$check(rest_do_request($connections)->get_status() === 403, 'A nonce from another user must not authorize the administrator.');
+$connections->set_header('X-WP-Nonce', wp_create_nonce('wp_rest'));
+$check(rest_do_request($connections)->get_data() === [], 'Administrators must be able to list connections.');
 
 add_filter('pre_wp_mail', '__return_true');
+$connections->set_query_params(['action' => 'getApiToken']);
+$importToken = rest_do_request($connections)->get_data()['apiToken'];
 $createMembership = new WP_REST_Request('POST', '/fapi/v2/memberships');
 $createMembership->set_query_params(['action' => 'create']);
+$createMembership->set_body(wp_json_encode([
+	'level' => $sectionId, 'token' => $importToken, 'email' => 'manual@example.test', 'send_email' => false,
+]));
+wp_set_current_user(0);
+$check(rest_do_request($createMembership)->get_status() === 401 && !email_exists('manual@example.test'), 'A site token alone created a member.');
+wp_set_current_user($adminId);
+$createMembership->set_header('X-WP-Nonce', wp_create_nonce('wp_rest'));
+$check(rest_do_request($createMembership)->get_status() === 200 && email_exists('manual@example.test'), 'An administrator could not add a member.');
 foreach ([true, [$sectionId, true]] as $invalidLevel) {
 	$createMembership->set_body(wp_json_encode([
 		'level' => $invalidLevel,
@@ -258,6 +285,7 @@ foreach ([true, [$sectionId, true]] as $invalidLevel) {
 		&& !email_exists('invalid-level@example.test'), 'A boolean level ID must be rejected before creating a member.');
 }
 
+wp_set_current_user(0);
 $callback = new WP_REST_Request('POST', '/fapi/v1/callback');
 $callback->set_query_params(['level' => [$sectionId], 'days' => 10]);
 $email = 'learner@example.test';

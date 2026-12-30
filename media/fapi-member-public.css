@@ -213,11 +213,11 @@
   border-radius: 4px !important;
   text-align: center !important;
   text-decoration: none !important;
-  margin: calc((100px - 46px) / 2) auto !important;
+  margin: 27px auto !important;
   font-size: 15px !important;
 }
 
-a.button-level-unlock-link {
+a.fapi-member-unlock-link {
   border-radius: 7px;
   border: solid 1px #363636;
   background-color: white;
@@ -225,6 +225,6 @@ a.button-level-unlock-link {
   padding: 10px;
   font-size: 15px;
 }
-a.button-level-unlock-link:hover {
+a.fapi-member-unlock-link:hover {
   background-color: #eeeeee;
 }

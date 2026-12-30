@@ -4,7 +4,7 @@ services:
     image: wordpress:latest
     restart: always
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_USER: exampleuser
@@ -15,14 +15,21 @@ services:
       - ./wordpress:/var/www/html
       - ../:/var/www/html/wp-content/plugins/fapi-member
       - ./uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+    # Keep the local WordPress and database out of the plugin tree served by Apache.
+    tmpfs:
+      - /var/www/html/wp-content/plugins/fapi-member/.docker-fapi-member
 
   wpcli:
     container_name: wp-cli
     image: wordpress:cli
+    # Match the owner of wp-content in the Debian WordPress image.
+    user: "33:33"
     depends_on:
       - wordpress
       - db
     environment:
+      HOME: /tmp
+      WORDPRESS_DEBUG: 1
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_USER: exampleuser
       WORDPRESS_DB_PASSWORD: examplepass
@@ -46,8 +53,8 @@ services:
     volumes:
       - ./database:/var/lib/mysql
     ports:
-      - "3307:3306"
-      - "13307:3306"
+      - "127.0.0.1:3307:3306"
+      - "127.0.0.1:13307:3306"
 
   node:
     build:

@@ -128,6 +128,10 @@ V Make nebo vlastní aplikaci nastavte [odeslání přes HTTP](README.md#předá
 Při opakování požadavku zachovejte stejný klíč i ID události. Nové platbě
 přiřaďte nové ID. K tomuto propojení nepotřebujete účet FAPI.
 
+Pokud vlastní aplikace dosud přidávala členství přes API v2 se společným tokenem
+webu, převeďte ji před aktualizací na 2.4.4 na výše popsané předání s vlastním
+klíčem. Propojení, která už používají samostatné klíče, fungují dál beze změny.
+
 Pro výběr prodejních formulářů a kontrolu licence můžete v části **Propojení**
 připojit až pět účtů FAPI pomocí e-mailu a API klíče účtu FAPI.
 Tento klíč slouží jen pro přístup pluginu do FAPI.

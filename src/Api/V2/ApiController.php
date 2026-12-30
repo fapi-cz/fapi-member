@@ -8,7 +8,6 @@ use FapiMember\LegacyStorage;
 use FapiMember\Library\SmartEmailing\Types\Arrays;
 use FapiMember\Library\SmartEmailing\Types\IntType;
 use FapiMember\Model\Enums\Alert;
-use FapiMember\Model\Enums\Keys\OptionKey;
 use FapiMember\Model\Enums\Types\RequestMethodType;
 use FapiMember\Model\Enums\UserPermission;
 use FapiMember\Utils\AlertProvider;
@@ -246,10 +245,6 @@ class ApiController
 	{
 		$params = $request->get_query_params();
 		$nonce = $request->get_header('X-WP-Nonce');
-		if (strtolower($this->getNormalizedRoute($request)) === '/fapi/v2/membershipkeys') {
-			return current_user_can(UserPermission::REQUIRED_CAPABILITY)
-				&& is_string($nonce) && wp_verify_nonce($nonce, 'wp_rest') !== false;
-		}
 
 		if ($this->getNormalizedRoute($request) === '/fapi/v2/memberships'
 			&& ($params['action'] ?? null) === 'unlockLevelForLoggedInUser'
@@ -257,12 +252,6 @@ class ApiController
 			$nonce ??= $params['_wpnonce'] ?? null;
 			return $request->get_method() === RequestMethodType::GET && is_user_logged_in()
 				&& is_string($nonce) && wp_verify_nonce($nonce, 'wp_rest') !== false;
-		}
-
-		$body = json_decode($request->get_body() ?? '', true);
-		if (is_array($body) && isset($body['token'])) {
-			$token = get_option(OptionKey::TOKEN, '');
-			return is_string($token) && $token !== '' && is_string($body['token']) && hash_equals($token, $body['token']);
 		}
 
 		return current_user_can(UserPermission::REQUIRED_CAPABILITY)

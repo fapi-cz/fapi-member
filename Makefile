@@ -68,19 +68,16 @@ MEMBER_TYPES = Arrays BoolType DateTimeFormat DateTimeFormatter Dates DatesImmut
 	ExtractableTypeInterface FloatArray FloatType Helpers/ExtractableHelpers IntArray IntType \
 	InvalidTypeException StringArray StringType
 
-.PHONY: package
-package: ## Packages the prepared assets together with their sources
+.PHONY: stage-plugin package plugin-check
+stage-plugin:
 	if [ -d wp-build ]; then rm -r wp-build; fi
-	if [ -d wp-build-test ]; then rm -r wp-build-test; fi
-	mkdir wp-build-test
-	mkdir wp-build-test/fapi-member
 	mkdir wp-build
 	mkdir wp-build/app
 	mkdir wp-build/multiple-blocks
 	cp fapi-member.php wp-build/fapi-member.php
 	cp composer.json wp-build/composer.json
 	cp uninstall.php wp-build/uninstall.php
-	rsync -av --exclude='Divi' src/ wp-build/src/
+	rsync -a --exclude='Divi' src/ wp-build/src/
 	mkdir -p wp-build/src/Divi/includes
 	mkdir -p wp-build/src/Divi/scripts
 	rsync -a src/Divi/includes/ wp-build/src/Divi/includes/
@@ -104,6 +101,15 @@ package: ## Packages the prepared assets together with their sources
 	find wp-build -type f -name '*.txt' ! -name '*LICENSE*.txt' -delete
 	find wp-build -type f -name '*.html' -delete
 	cp readme.txt wp-build/readme.txt
+
+plugin-check: stage-plugin ## Check the distribution on the local WordPress using Plugin Check
+	docker compose -f .docker-fapi-member/docker-compose.yml run --rm -T \
+		-v "$(CURDIR)/wp-build:/var/www/html/wp-content/plugins/fapi-member:ro" \
+		--entrypoint sh wpcli -s < .docker-fapi-member/plugin-check.sh
+
+package: stage-plugin ## Packages the prepared assets together with their sources
+	if [ -d wp-build-test ]; then rm -r wp-build-test; fi
+	mkdir -p wp-build-test/fapi-member
 	cp -r wp-build/* wp-build-test/fapi-member/
 	(cd wp-build-test && zip -r fapi-member.zip fapi-member)
 	rm -rf wp-build-test/fapi-member

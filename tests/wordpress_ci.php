@@ -311,10 +311,11 @@ if ($argv[1] === 'partial-upgrade') {
 	$request->set_body(wp_json_encode(['token' => 'legacy-test-token']));
 	if (!$failedWrite || get_option(OptionKey::LEGACY_OPTIONS_MIGRATED)
 		|| get_option('fapiMemberApiToken') !== 'legacy-test-token'
+		|| get_option(OptionKey::TOKEN) !== 'legacy-test-token'
 		|| get_option(OptionKey::SETTINGS) !== ['login_page' => 42]
-		|| rest_do_request($request)->get_status() !== 200
+		|| rest_do_request($request)->get_status() !== 401
 	) {
-		throw new RuntimeException('An interrupted migration must keep the original token usable and allow a retry.');
+		throw new RuntimeException('An interrupted migration must preserve the token without granting administrative access.');
 	}
 	update_option('fapiSettings', ['login_page' => 21]);
 	echo "Interrupted migration checks passed.\n";
@@ -367,15 +368,16 @@ if ($argv[1] === 'reinstalled') {
 		throw new RuntimeException('Uninstall must remove sections, levels and their metadata.');
 	}
 	$request = new WP_REST_Request('GET', '/fapi/v2/sections');
-	foreach (['legacy-test-token', 'unmigrated-test-token'] as $oldToken) {
-		$request->set_body(wp_json_encode(['token' => $oldToken]));
-		if (rest_do_request($request)->get_status() !== 401) {
-			throw new RuntimeException('A token from the previous installation still grants access.');
-		}
+	$token = get_option(OptionKey::TOKEN);
+	$previousTokens = ['legacy-test-token', 'unmigrated-test-token'];
+	if (!is_string($token) || $token === '' || in_array($token, $previousTokens, true)) {
+		throw new RuntimeException('The reinstalled plugin must issue a new token for imports.');
 	}
-	$request->set_body(wp_json_encode(['token' => get_option(OptionKey::TOKEN)]));
-	if (rest_do_request($request)->get_status() !== 200) {
-		throw new RuntimeException('The reinstalled plugin must issue a working token.');
+	foreach ([...$previousTokens, $token] as $siteToken) {
+		$request->set_body(wp_json_encode(['token' => $siteToken]));
+		if (rest_do_request($request)->get_status() !== 401) {
+			throw new RuntimeException('A site token granted access to section settings after reinstallation.');
+		}
 	}
 	echo "Reinstallation checks passed.\n";
 	exit;
